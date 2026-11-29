@@ -33,10 +33,33 @@ export class DouyinInbox {
  constructor(db, diag = null) {
   this.db = db;
   this.diag = diag ?? null;
-  db.exec(`CREATE TABLE IF NOT EXISTS douyin_inbox (
-   id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL, message_id TEXT NOT NULL,
+  // 同一会话被改过昵称会变成两个 channel_id（douyin:旧名 / douyin:新名），
+	// 原来的唯一键 (channel_id, message_id) 会把同一条消息收两遍 —— 鱼以为你在复读。
+	// 迁移：按 (user_id, message_id) 去重，消息身份以 userId 为准。
+	try {
+		const cols = db.prepare('PRAGMA table_info(douyin_inbox)').all().map((c) => String(c.name));
+		if (cols.length > 0 && !cols.includes('user_id')) {
+			db.exec(`
+				CREATE TABLE douyin_inbox_v2 (
+					id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL,
+					user_id TEXT NOT NULL DEFAULT '', message_id TEXT NOT NULL,
+					payload TEXT NOT NULL, status TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
+					created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+					UNIQUE(user_id, message_id)
+				);
+				INSERT OR IGNORE INTO douyin_inbox_v2
+					SELECT id, channel_id, COALESCE(json_extract(payload, '$.userId'), ''), message_id, payload, status, error, created_at, updated_at
+					FROM douyin_inbox ORDER BY id DESC;
+				DROP TABLE douyin_inbox;
+				ALTER TABLE douyin_inbox_v2 RENAME TO douyin_inbox;
+				CREATE INDEX IF NOT EXISTS douyin_inbox_status_id ON douyin_inbox(status,id);
+			`);
+		}
+	} catch { /* 迁移失败就沿用旧表，最多继续按旧键去重 */ }
+	db.exec(`CREATE TABLE IF NOT EXISTS douyin_inbox (
+   id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL, user_id TEXT NOT NULL DEFAULT '', message_id TEXT NOT NULL,
    payload TEXT NOT NULL, status TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
-   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(channel_id, message_id)
+   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(user_id, message_id)
   ); CREATE INDEX IF NOT EXISTS douyin_inbox_status_id ON douyin_inbox(status,id);
    CREATE TABLE IF NOT EXISTS douyin_inbox_gap(id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0);
    CREATE TABLE IF NOT EXISTS douyin_inbox_read_intent (cursor_key TEXT PRIMARY KEY, channel_id TEXT NOT NULL, started_at INTEGER NOT NULL);`);
@@ -116,9 +139,9 @@ export class DouyinInbox {
  record(key, cursor, messages, gap = null) {
   this.db.exec('BEGIN');
   try {
-   const stmt=this.db.prepare("INSERT OR IGNORE INTO douyin_inbox(channel_id,message_id,payload,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)");
+   const stmt=this.db.prepare("INSERT INTO douyin_inbox(channel_id,user_id,message_id,payload,status,created_at,updated_at) VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(user_id,message_id) DO UPDATE SET channel_id=excluded.channel_id, payload=excluded.payload, updated_at=excluded.updated_at");
    const now=Date.now();
-   for(const m of messages) stmt.run(m.channelId,m.messageId,JSON.stringify(m),now,now);
+   for(const m of messages) stmt.run(m.channelId,String(m.userId ?? ''),m.messageId,JSON.stringify(m),now,now);
    // 同一会话的同一类读取缺口在用户确认前只保留一条；轮询会反复看到
    // 相同的窗口错位，不能把一条问题放大成几十条提示。
    if (gap) this.db.prepare("INSERT INTO douyin_inbox_gap(channel_id,reason,created_at) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM douyin_inbox_gap WHERE channel_id=? AND reason=? AND acknowledged=0)").run(gap.channelId,gap.reason,now,gap.channelId,gap.reason);
