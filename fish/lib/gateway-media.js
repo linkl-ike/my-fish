@@ -113,6 +113,15 @@ export const mediaMethods = {
 		if (!isIdentityKey(m?.userId)) {
 			return { review: '抖音会话身份未确认（缺会话 ID），消息已保留，暂不处理' };
 		}
+		// 抖音推送里有时候用「会话备注名」而不是本人昵称：同一个私信会以两个会话名各进一次
+		//（例如 douyin:香菇终结者 和 douyin:明日依旧美好）——同一条消息收两遍，回复还可能发错会话。
+		// 主人消息统一按配置里的昵称归一：认人靠 uid，找会话用这个固定名字。
+		if (m.userId === cfg.masterUid) {
+			const masterName = String(cfg.masterName ?? '').trim();
+			if (masterName !== '' && m.channelId !== `douyin:${masterName}`) {
+				m = { ...m, channelId: `douyin:${masterName}`, targetId: masterName, peerName: masterName };
+			}
+		}
 		if (m.messageId !== '' && !this.markSeen(`${m.channelId}#${m.messageId}`)) return { done: true, review: '重复消息' };
 
 		const person = this.resolveDouyinPerson(m, cfg);
