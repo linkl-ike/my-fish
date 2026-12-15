@@ -699,6 +699,18 @@ async function startup(ctx, config, { log, gate }) {
 		const lines = [stateLine()];
 		// 最近网上在聊的梗 / 热点（没有就不加）——让她聊得出外面的世界
 		try { const t = trends.contextLine(); if (t !== '') lines.push(t); } catch { /* 热梗注入失败不影响主流程 */ }
+		// 今日状态：按日期 hash 定的随机（同一天稳定）——让她的「电量 / 话量」每天有点不一样
+		try {
+			const dateStr = clock.getRoleDateParts().dateStr;
+			let h = 0; for (const ch of String(dateStr)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+			const vibes = [
+				'今天心情不错、话多一点，愿意多聊几句（但别写小作文）',
+				'今天状态平常，正常聊',
+				'今天有点懒 / 累，回复短一点、懒得展开',
+				'今天有点皮，爱吐槽、爱逗人（别过头）',
+			];
+			lines.push('[今天的状态] ' + vibes[h % vibes.length] + '——自然体现在语气和长度里，别明说「我今天话少」之类的话。');
+		} catch { /* 状态注入失败不影响主流程 */ }
 		const desktopTurn = session?.desktop === true;
 		if (desktopTurn && currentConfig.voice?.desktopTts === true && voice.readyFor('tts')) {
 			lines.push('[DSH 本地语音] 要用语音说的话单独一段、开头写 [语音]，不要带表情或链接；只生成本地文件，不会发到 QQ。');
@@ -852,6 +864,12 @@ async function startup(ctx, config, { log, gate }) {
 		const loreMsgs = loreDepth > (session.recentLines ?? []).length && session.channelId ? journal.recent(session.channelId, loreDepth) : (session.recentLines ?? []);
 		const lore = matchLore(loreEntries, [...loreMsgs, ...speakers.map((s) => s.query)], loreCfg);
 		if (lore.length > 0) lines.push('[设定补充]', ...lore.map((e) => `- ${applyMacros(e.content, { charName: persona.name, userName })}`));
+		// 说话方式：像真人聊天，不像 AI / 客服（去 AI 腔；不含 [不回] 规则，各通道的回复规则里已有）
+		lines.push('[说话方式] 像真人在聊天，不像 AI 或客服：',
+			'- 短句、口语、带语气词（啊 / 嘛 / 诶 / 吧 / 呗…），一次 1~3 句就够；不写小作文、不列点、不总结',
+			'- 不说「作为一个 AI」「我理解你的感受」这类话；对方没问就别主动给建议、别讲大道理',
+			'- 会吐槽、会怼、会撒娇、会装傻、会懒得理；不想接话时照通道规则只输出 [不回]',
+			'- 不用每句都完美：偶尔少字、重复、说半句，很正常；梗 / 表情 / 黑话看心情用，别每句都甩');
 		if (replyIsQq && !desktopTurn) {
 			const images = gateway?.listImages(session.workspacePath) ?? [];
 			lines.push('[QQ 回复规则] 你的最后一条回复会原样发到 QQ' +

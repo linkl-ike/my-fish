@@ -64,6 +64,8 @@ const SURFACED_RECYCLE_VIRTUAL_MS = 6 * 3600_000;
 const RESTORE_INTERACTION_WINDOW_MS = 7 * 86_400_000;
 /** 刷到想分享的：排进待办，过了这么久（虚拟）还没发出去就算了（隔天再分享像翻旧账） */
 const SHARE_TTL_VIRTUAL_MS = 4 * 3600_000;
+/** 主动开口的开场白池：随机挑一个，别每天都是同一句。 */
+const IDLE_OPENERS = ['好久没说话了，随便聊聊', '在干嘛呢，突然想跟你说说话', '闲着没事，来找你聊两句', '今天过得怎么样，跟我说说', '刚刷到点东西，想跟你聊聊'];
 const SHARE_DEFAULT_PER_DAY = 2;
 /** 她自己起意的待办（占每日主动配额） */
 const BOT_ORIGINS = new Set(['dream', 'share']);
@@ -534,7 +536,7 @@ export class LifeEngine {
 		this.lastProactiveReal.set(platform, Date.now());
 		let ok = false;
 		try {
-			ok = (await this.deliver(target, '好久没说话了，随便聊聊——可以自然聊聊你最近刷到的梗/热点（见上下文里的「最近网上在聊」），但别硬凹、别每句都甩梗', { origin: 'idle' })) === true;
+			ok = (await this.deliver(target, (IDLE_OPENERS[Math.floor(Math.random() * IDLE_OPENERS.length)] + '——可以自然聊聊你最近刷到的梗/热点（见上下文里的「最近网上在聊」），但别硬凹、别每句都甩梗'), { origin: 'idle' })) === true;
 		} catch (error) {
 			this.log('error', `[fish-soul] 主动开口失败（${target}）：${String(error instanceof Error ? error.message : error)}`);
 		}
