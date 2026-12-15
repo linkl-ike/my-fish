@@ -109,6 +109,9 @@ window.__ModuleLoader__.load({
         color: primary ? "#FFFFFF" : "#1D1D1F",
       }),
       hint: { color: "#6E6E73", fontSize: 11.5, marginTop: 4 },
+      summary: { fontSize: 13.5, fontWeight: 600, letterSpacing: "0.1px", color: "#1D1D1F", padding: "11px 14px", cursor: "pointer", userSelect: "none" },
+      foldBody: { padding: "0 14px 12px" },
+      foldSub: { fontSize: 11.5, fontWeight: 400, color: "#6E6E73", marginLeft: 8 },
       dot: (ok) => ({ display: "inline-block", width: 8, height: 8, borderRadius: 999, marginRight: 6, background: ok ? "#34C759" : "#FF3B30" }),
       mono: { fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace", fontSize: 12, color: "#6E6E73" },
       toast: {
@@ -210,7 +213,15 @@ window.__ModuleLoader__.load({
       value: value ?? "", style: styles.input, onChange: (e) => onChange(e.target.value),
     }, (options || []).map(([v, label]) => h("option", { key: v, value: v }, label)));
     const Row = ({ label, children }) => h("div", { style: styles.row }, h("span", { style: styles.label }, label), h("div", { style: styles.control }, children));
-    const Card = ({ title, children, flex }) => h("section", { style: { ...styles.card, ...(flex ? { flex } : {}) } }, h("h3", { style: styles.title }, title), children);
+    const Card = ({ title, children, flex, fold, sub }) => {
+      const base = { ...styles.card, ...(flex ? { flex } : {}) };
+      if (fold === true) {
+        return h("details", { style: { ...base, padding: 0, alignSelf: "flex-start" } },
+          h("summary", { style: styles.summary }, title, sub ? h("span", { style: styles.foldSub }, sub) : null),
+          h("div", { style: styles.foldBody }, children));
+      }
+      return h("section", { style: base }, h("h3", { style: styles.title }, title), children);
+    };
 
     const Status = ({ ok, children }) => h("span", null, h("span", { style: styles.dot(ok) }), children);
 
@@ -946,7 +957,7 @@ window.__ModuleLoader__.load({
               (douyin.recent || []).slice(0, 6).map((r, i) => h("div", { key: `d${i}`, style: { padding: "3px 0", borderTop: "1px solid rgba(128,128,128,0.1)", fontSize: 12 } },
                 h("div", null, `[抖音] ${r.title || ""}${r.author ? ` · ${r.author}` : ""}${r.liked ? " ❤" : ""}${r.skipped ? "（跳过）" : ""}`),
                 r.impression ? h("div", { style: { opacity: 0.65 } }, String(r.impression).slice(0, 90)) : null)))),
-        h(Card, { title: "最近网上在聊（热梗库）" },
+        h(Card, { fold: true, title: "最近网上在聊（热梗库）", sub: trendsS ? (trendsS.items || []).length + " 条 · 上次 " + (trendsS.at ? fmtTime(trendsS.at) : "未刷新") : "未刷新" },
           h("div", { style: styles.hint }, "定时抓 B站 / 微博 / 抖音热榜 + 她刷到的视频，提炼成能聊的梗 / 话题。旧梗会累积保留，超过「保留天数」自动遗忘（同名再出现只更新最后出现时间）；每轮只注入最近活跃的前几条。"),
           h(Row, { label: "启用" }, h(Switch, { checked: trendsS?.enabled !== false, onChange: (v) => saveTrends({ enabled: v }) })),
           h(Row, { label: "刷新间隔" }, h(Select, { value: String(trendsS?.refreshHours ?? 6), options: [["2", "2 小时"], ["4", "4 小时"], ["6", "6 小时"], ["12", "12 小时"], ["24", "24 小时"]], onChange: (v) => saveTrends({ refreshHours: Number(v) }) })),
