@@ -168,7 +168,12 @@ export function fishSoulConfigSchema(z) {
 			topK: z.number().default(5),
 			tokenBudget: z.number().default(1200)
 		}).default({}),
-		proactive: z.object({
+		// 热梗库：定时抓 B站/微博/抖音热榜，提炼「最近网上在聊」注入上下文
+	trends: z.object({
+			enabled: z.boolean().default(true),
+			refreshHours: z.number().default(6),
+		}).default({}),
+	proactive: z.object({
 			enabled: z.boolean().default(true),
 			dailyMaxCount: z.number().default(DEFAULT_DAILY_MAX),
 			activeHours: z.array(z.number()).default([8, 24]),

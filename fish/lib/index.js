@@ -62,6 +62,7 @@ import { GroupAdmin } from './qq-group-admin.js';
 import { GroupList, groupListPromptLine } from './group-list.js';
 import { tokenizeForBm25 } from './segment.js';
 import { MemoryDigest } from './memory-digest.js';
+import { Trends } from './trends.js';
 import { startAutoSnapshot } from './memory-export.js';
 import { loadPersona, matchLore, applyMacros } from './persona.js';
 import { memoryLabel as labelMemory } from './memory-label.js';
@@ -407,8 +408,11 @@ async function startup(ctx, config, { log, gate }) {
 	step(STARTUP_STEPS[7]);
 	// ── 自走层：主动开口 = 往目标聊天的会话里递一条触发消息，由会话里的模型带着上下文写 ──
 	const deliver = async (channelId, reason, meta = {}) => (gateway === null ? false : gateway.triggerProactive(channelId, reason, meta));
+	// 热梗库：定时抓热榜 → LLM 提炼「最近网上在聊什么」→ 每轮注入上下文（见 buildContextBlock）
+	const trends = new Trends({ db, callLlm, log, getConfig: () => currentConfig });
+
 	const life = new LifeEngine({
-		db, clock, getConfig, callLlm, deliver, log,
+		db, clock, getConfig, callLlm, deliver, log, trends,
 		// Dream 复核记忆时能拿原始对话对照（memory.transcriptReview 默认关；关了就等于没接）。
 		// 用 getter：chatArchive 在这个位置还没建出来（下面才 new），取值推迟到真正整理记忆时。
 		get transcripts() { return chatArchive; },
@@ -693,6 +697,8 @@ async function startup(ctx, config, { log, gate }) {
 	function buildContextBlock(arg) {
 		const session = sessionFor(arg?.agent?.id ?? arg?.scope?.id ?? arg?.sessionId);
 		const lines = [stateLine()];
+		// 最近网上在聊的梗 / 热点（没有就不加）——让她聊得出外面的世界
+		try { const t = trends.contextLine(); if (t !== '') lines.push(t); } catch { /* 热梗注入失败不影响主流程 */ }
 		const desktopTurn = session?.desktop === true;
 		if (desktopTurn && currentConfig.voice?.desktopTts === true && voice.readyFor('tts')) {
 			lines.push('[DSH 本地语音] 要用语音说的话单独一段、开头写 [语音]，不要带表情或链接；只生成本地文件，不会发到 QQ。');

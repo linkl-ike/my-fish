@@ -1,0 +1,150 @@
+/**
+ * trends.js —— 热梗库：定时抓 B站热搜 / 微博热搜 / 抖音热榜，用 LLM 提炼成「最近网上在聊什么」。
+ *
+ * 目的：让鱼知道外面的世界最近在聊什么梗 / 热点，聊天时能自然接上（「你看到那个 xx 了吗」）。
+ *
+ * 设计：
+ *  - 默认每 refreshHours（6 小时）刷新一次；失败保留上一份，至少隔 30 分钟再试；
+ *  - 三个源并发抓、各自超时 8s，单个失败不影响其它；全失败就不更新（旧数据继续用）；
+ *  - 只存 5~7 条「梗 / 话题 + 一句人话解释」（explain ≤48 字）；
+ *  - 上下文注入走 buildContextBlock（chat 与主动消息都会带）；主动开口由 idle reason 触发提示。
+ */
+import { getKv, setKv } from './db.js';
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const SOURCES = [
+  {
+    key: 'bili', label: 'B站',
+    url: 'https://api.bilibili.com/x/web-interface/search/square?limit=20',
+    headers: { Referer: 'https://www.bilibili.com/' },
+    pick: (j) => (j?.data?.trending?.list ?? []).map((x) => x?.show_name),
+  },
+  {
+    key: 'weibo', label: '微博',
+    url: 'https://weibo.com/ajax/side/hotSearch',
+    headers: { Referer: 'https://weibo.com/' },
+    pick: (j) => (j?.data?.realtime ?? []).map((x) => x?.word),
+  },
+  {
+    key: 'douyin', label: '抖音',
+    url: 'https://www.douyin.com/aweme/v1/web/hot/search/list/?device_platform=webapp&aid=6383&channel=channel_pc_web&detail_list=1',
+    headers: { Referer: 'https://www.douyin.com/' },
+    pick: (j) => (j?.data?.word_list ?? []).map((x) => x?.word),
+  },
+];
+const KEY = 'trends.items';
+const LAST_TRY_KEY = 'trends.lastTry';
+
+export class Trends {
+  /**
+   * @param {object} deps
+   * @param {object} deps.db
+   * @param {(prompt: string, opts?: object) => Promise<string|null>} deps.callLlm
+   * @param {(level: string, msg: string) => void} [deps.log]
+   * @param {() => object} [deps.getConfig]
+   */
+  constructor({ db, callLlm, log, getConfig }) {
+    this.db = db;
+    this.callLlm = callLlm;
+    this.log = log ?? (() => {});
+    this.getConfig = getConfig ?? (() => ({}));
+    this.busy = false;
+  }
+
+  cfg() {
+    const c = this.getConfig()?.trends ?? {};
+    return { enabled: c.enabled !== false, refreshHours: Math.max(1, Number(c.refreshHours ?? 6) || 6) };
+  }
+
+  enabled() { return this.cfg().enabled; }
+
+  /** 当前热梗库（{ at, items:[{name,explain}] }）或 null。 */
+  get() {
+    try {
+      const v = getKv(this.db, KEY, null);
+      return v && Array.isArray(v.items) && v.items.length > 0 ? v : null;
+    } catch { return null; }
+  }
+
+  /** 后台检查：到点就刷新；不阻塞 tick、失败不抛。 */
+  async maybeRefresh() {
+    if (this.busy || !this.enabled()) return false;
+    const now = Date.now();
+    const cur = this.get();
+    if (cur && cur.at && now - cur.at < this.cfg().refreshHours * 3600_000) return false;
+    const lastTry = Number(getKv(this.db, LAST_TRY_KEY, 0)) || 0;
+    if (now - lastTry < 30 * 60_000) return false; // 失败也至少隔 30 分钟再试
+    this.busy = true;
+    try {
+      setKv(this.db, LAST_TRY_KEY, now);
+      const ok = await this.refresh();
+      if (ok) this.log('info', `[fish-soul] 热梗库已更新：${(this.get()?.items ?? []).length} 条`);
+      else this.log('warn', '[fish-soul] 热梗刷新没成功（热榜抓不到或提炼失败），先沿用旧数据');
+      return ok;
+    } catch (error) {
+      this.log('warn', `[fish-soul] 热梗刷新失败：${String(error instanceof Error ? error.message : error)}`);
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** 抓三个热榜（并发、各自超时 8s；失败跳过）。返回 [{source,title}] 或 []。 */
+  async fetchHotTitles() {
+    const out = [];
+    await Promise.all(SOURCES.map(async (src) => {
+      try {
+        const r = await fetch(src.url, {
+          headers: { 'User-Agent': UA, ...src.headers },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!r.ok) return;
+        const j = await r.json();
+        for (const t of (src.pick(j) ?? []).slice(0, 12)) {
+          const s = String(t ?? '').replace(/\s+/g, ' ').trim();
+          if (s !== '') out.push({ source: src.label, title: s });
+        }
+      } catch { /* 单个源失败不影响其它 */ }
+    }));
+    return out;
+  }
+
+  /** 抓热榜 → LLM 提炼 → 写库。成功返回 true。 */
+  async refresh() {
+    const titles = await this.fetchHotTitles();
+    if (titles.length < 5) return false;
+    const list = titles.slice(0, 36).map((x) => `[${x.source}] ${x.title}`).join('\n');
+    const raw = await this.callLlm(
+      `下面是今天 B站 / 微博 / 抖音 的热榜标题（可能混有新闻、广告、明星八卦）。\n${list}\n\n` +
+      '请提炼出 5~7 个「最近网上大家在聊、能拿来闲聊的梗 / 热门话题」（跳过严肃新闻、时政、灾难、广告）。' +
+      '每个给：name（梗 / 话题名，≤14 字）+ explain（一句人话解释，≤40 字，像跟朋友说话）。' +
+      '只输出 JSON 数组：[{"name":"...","explain":"..."}]，不要其它文字。',
+      { maxTokens: 360, feature: 'trends' },
+    );
+    if (raw === null || raw === undefined) return false;
+    const m = String(raw).match(/\[[\s\S]*\]/);
+    if (!m) return false;
+    let arr;
+    try { arr = JSON.parse(m[0]); } catch { return false; }
+    const items = (Array.isArray(arr) ? arr : [])
+      .map((x) => ({
+        name: String(x?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 16),
+        explain: String(x?.explain ?? '').replace(/\s+/g, ' ').trim().slice(0, 48),
+      }))
+      .filter((x) => x.name !== '')
+      .slice(0, 7);
+    if (items.length === 0) return false;
+    setKv(this.db, KEY, { at: Date.now(), items });
+    return true;
+  }
+
+  /** 上下文里的一行（≤maxChars 字）；没有就空串。 */
+  contextLine(maxChars = 220) {
+    if (!this.enabled()) return '';
+    const cur = this.get();
+    if (!cur || cur.items.length === 0) return '';
+    const line = '【最近网上在聊】' + cur.items.map((x, i) => `${i + 1}. ${x.name}${x.explain ? `（${x.explain}）` : ''}`).join('；')
+      + '。聊天时顺其自然用，别硬凹、别每句都甩梗。';
+    return line.length > maxChars ? `${line.slice(0, maxChars)}…` : line;
+  }
+}

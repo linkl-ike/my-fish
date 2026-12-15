@@ -113,6 +113,7 @@ export class LifeEngine {
 		this.douyinShareTarget = douyinShareTarget ?? (() => ''); // 抖音刷到的分享发到抖音私信（主人）；'' = 发不了，走 QQ
 		this.social = social ?? null; // 自己发动态（social.js / douyin-social.js）：每 tick 问一次要不要发
 		this.persona = persona ?? (() => ({}));
+		this.trends = opts.trends ?? null; // 热梗库（可选）
 		this.db = db;
 		this.clock = clock;
 		this.getConfig = getConfig;
@@ -277,6 +278,8 @@ export class LifeEngine {
 			await this.maybeDream();
 
 			// 4. 空闲时自己刷会儿 B站（后台跑）
+			// 3.5 热梗库（后台刷新，不阻塞 tick；默认每 6 小时一次）
+			void Promise.resolve().then(() => this.trends?.maybeRefresh?.()).catch(() => {});
 			this.maybeBrowse(day, parts);
 
 			// 5. 想发动态就发一条（后台跑）
@@ -531,7 +534,7 @@ export class LifeEngine {
 		this.lastProactiveReal.set(platform, Date.now());
 		let ok = false;
 		try {
-			ok = (await this.deliver(target, '好久没说话了，随便聊聊', { origin: 'idle' })) === true;
+			ok = (await this.deliver(target, '好久没说话了，随便聊聊——可以自然聊聊你最近刷到的梗/热点（见上下文里的「最近网上在聊」），但别硬凹、别每句都甩梗', { origin: 'idle' })) === true;
 		} catch (error) {
 			this.log('error', `[fish-soul] 主动开口失败（${target}）：${String(error instanceof Error ? error.message : error)}`);
 		}
