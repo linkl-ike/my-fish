@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-15",
+    "items": [
+      "移除：画图功能整体删除——面板「画册」页、image_gen 工具、自主画图、ComfyUI 接口与配置项全部移除（插件不再连 ComfyUI、不再需要画图模型）。",
+      "说明：旧画册图片保留在 ~/.dsh/fish-soul/gallery/ 没删；独立的 dsh-ai-paint 插件目录也一并清理了。重启 DSH 生效。"
+    ]
+  },
+  {
     "version": "1.4.4",
     "date": "2026-12-15",
     "items": [

@@ -302,8 +302,6 @@ window.__ModuleLoader__.load({
         if (ms3 && ms3.ok === true) setMemSummaryS(ms3.items || []);
         const ms4 = await getJson(`${FISH}/memory/exports`);
         if (ms4 && ms4.ok === true) setMemExports(ms4);
-        const ig0 = await getJson(`${FISH}/imagegen/state`);
-        if (ig0 && ig0.ok === true) setImagegenS(ig0);
         setBusy(false);
       }, []);
 
@@ -456,10 +454,6 @@ window.__ModuleLoader__.load({
       const [memImportText, setMemImportText] = React.useState("");
       const [memAudit, setMemAudit] = React.useState(null);
       const [changelogOpen, setChangelogOpen] = React.useState(false);
-      const [imagegenS, setImagegenS] = React.useState(null);
-      const [paintPrompt, setPaintPrompt] = React.useState("");
-      const [paintBusy, setPaintBusy] = React.useState(false);
-      const [paintResult, setPaintResult] = React.useState("");
       const [selfTest, setSelfTest] = React.useState(null);
 
       const saveChannel = async (kind, body, msg) => {
@@ -1020,33 +1014,8 @@ window.__ModuleLoader__.load({
           setMemAudit(null); void load(); void loadMem();
         } finally { setMemBusy(false); }
       };
-      // 画图（本机 ComfyUI / Qwen-Image）
       // 主聊天地方（分享/主动消息的通道顺序）
       const saveChannelPriority = (order) => postJson(`${FISH}/life/proactive-config`, { targets: { channelPriority: order } }).then(() => load());
-      const saveImagegen = async (patch) => {
-        const r = await postJson(`${FISH}/imagegen/config`, patch);
-        notify(r && r.ok ? "已保存" : "保存失败");
-        void load();
-      };
-      const pingImagegen = async () => {
-        setPaintBusy(true);
-        try {
-          const r = await postJson(`${FISH}/imagegen/ping`, {});
-          notify(r && r.ok ? `ComfyUI 在线：${(r.info && r.info.version) || ""}` : "连不上 ComfyUI（看看软件开没开）");
-          void load();
-        } finally { setPaintBusy(false); }
-      };
-      const paintNow = async () => {
-        const prompt = paintPrompt.trim();
-        if (prompt === "") { notify("先写一句画面描述"); return; }
-        setPaintBusy(true);
-        try {
-          const r = await postJson(`${FISH}/imagegen/paint`, { prompt });
-          if (r && r.ok) { notify(`画好了：${r.file}`); setPaintResult(`${FISH}/imagegen/image?file=${encodeURIComponent(r.file)}`); void load(); }
-          else notify(`画失败：${(r && r.error) || ""}`);
-        } finally { setPaintBusy(false); }
-      };
-      // 记忆 Markdown 导出 / 预览 / 导入：本地完整保存（文件在 ~/.dsh/fish-soul/exports/）
       const exportMarkdown = async () => {
         setMemBusy(true);
         try {
@@ -1158,73 +1127,6 @@ window.__ModuleLoader__.load({
           notify(dryRun ? `匹配 ${r.matched} 条` : `已改动 ${r.changed} 条`);
           if (!dryRun) { void load(); void loadMem(); }
         } else { setBulkResult({ error: (r && r.error) || "批量失败" }); notify(`批量失败：${(r && r.error) || ""}`); }
-      };
-      // 画风多选（拼进提示词末尾）
-      // 画幅比例 × 分辨率（1K = 长边 1024，2K = 长边 2048）
-      const IMAGE_RATIOS = [["4:3", 4, 3], ["3:4", 3, 4], ["16:9", 16, 9], ["16:10", 16, 10], ["21:9", 21, 9]];
-      const ratioKeyOf = (w0, h0) => {
-        const w = Number(w0) || 1024; const h = Number(h0) || 768;
-        const r = w / h;
-        let best = IMAGE_RATIOS[0][0]; let bd = 1e9;
-        for (const [k, rw, rh] of IMAGE_RATIOS) { const d = Math.abs(r - rw / rh); if (d < bd) { bd = d; best = k; } }
-        return best;
-      };
-      const resOf = (w0, h0) => (Math.max(Number(w0) || 1024, Number(h0) || 768) >= 1536 ? "2k" : "1k");
-      const dimsFor = (key, res) => {
-        const rr = IMAGE_RATIOS.find((x) => x[0] === key) || IMAGE_RATIOS[0];
-        const long = res === "2k" ? 2048 : 1024;
-        if (rr[1] >= rr[2]) return [long, Math.round((long * rr[2] / rr[1]) / 8) * 8];
-        return [Math.round((long * rr[1] / rr[2]) / 8) * 8, long];
-      };
-      const IMAGE_STYLES = ["插画", "写实", "二次元", "水彩", "油画", "电影感", "赛博朋克", "国风", "像素", "黑白"];
-      const toggleStyle = async (st) => {
-        const cur = ((imagegenS && imagegenS.styles) || []).slice();
-        const i = cur.indexOf(st);
-        if (i >= 0) cur.splice(i, 1); else cur.push(st);
-        await saveImagegen({ styles: cur });
-      };
-      // 画册：本机 ComfyUI（Qwen-Image）画图 + 画册
-      const ImageGenTab = () => {
-        const ig = imagegenS && imagegenS.ok !== false ? imagegenS : null;
-        const gallery = (ig && ig.gallery) || [];
-        return h("div", { style: styles.grid },
-          h(Card, { title: "画图（本机 ComfyUI）" },
-            h(Row, { label: "启用" }, h(Switch, { checked: ig?.enabled === true, onChange: (v) => saveImagegen({ enabled: v }) })),
-            h(Row, { label: "ComfyUI" }, h("span", { style: { display: "flex", alignItems: "center", gap: 8 } },
-              h("span", { style: styles.dot(ig?.online === true) }),
-              h("span", null, ig?.online ? `${(ig.info && ig.info.version) || ""} · ${(ig.info && ig.info.device) || ""}` : "未连接"),
-              h("button", { type: "button", style: styles.btn(false), disabled: paintBusy, onClick: () => pingImagegen() }, "测试连接"))),
-            h(Row, { label: "图像模型" }, h("span", { style: styles.mono }, (ig && ig.unet) || "—")),
-            h(Row, { label: "文本编码器" }, (ig && ig.clips && ig.clips.length > 0)
-              ? h(Select, { value: (ig && ig.clip) || "", options: ig.clips.map((c) => [c, c.replace(/\.safetensors$/, "")]), onChange: (v) => saveImagegen({ clip: v }) })
-              : h("span", { style: styles.mono }, (ig && ig.clip) || "—")),
-            h(Row, { label: "尺寸" }, h("span", { style: { display: "flex", gap: 8 } },
-              h(Select, { value: ratioKeyOf(ig && ig.width, ig && ig.height), options: IMAGE_RATIOS.map(([k]) => [k, k]), onChange: (v) => { const d = dimsFor(v, resOf(ig && ig.width, ig && ig.height)); saveImagegen({ width: d[0], height: d[1] }); } }),
-              h(Select, { value: resOf(ig && ig.width, ig && ig.height), options: [["1k", "1K"], ["2k", "2K"]], onChange: (v) => { const d = dimsFor(ratioKeyOf(ig && ig.width, ig && ig.height), v); saveImagegen({ width: d[0], height: d[1] }); } }))),
-            h(Row, { label: "步数" }, h(Num, { value: (ig && ig.steps) || 20, min: 4, max: 60, onChange: (v) => saveImagegen({ steps: v }) })),
-            h(Row, { label: "自己画" }, h(Switch, { checked: (ig && ig.autoPaint) !== false, onChange: (v) => saveImagegen({ autoPaint: v }) })),
-            h(Row, { label: "画风" }, h("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" } },
-              IMAGE_STYLES.map((st) => {
-                const on = ((ig && ig.styles) || []).includes(st);
-                return h("button", { key: st, type: "button", onClick: () => toggleStyle(st), style: { ...styles.btn(on), padding: "4px 11px", borderRadius: 999 } }, st);
-              }))),
-            h(Row, { label: "画完审查" }, h(Switch, { checked: (ig && ig.review) !== false, onChange: (v) => saveImagegen({ review: v }) })),
-            h(Row, { label: "审查后发 QQ" }, h(Switch, { checked: (ig && ig.sendToMaster) === true, onChange: (v) => saveImagegen({ sendToMaster: v }) })),
-            h(Row, { label: "藏 Comfy 窗口" }, h(Switch, { checked: (ig && ig.hideWindow) !== false, onChange: (v) => saveImagegen({ hideWindow: v }) })),
-            h("div", { style: styles.hint }, `提示词 800~1200 字 · 画完先审查 · 今天自己画了 ${(ig && ig.paintedToday) || 0} / ${(ig && ig.autoPerDay) || 1} 张；空闲时她会自己想题目画一张（8 小时后可再画）。`)),
-          h(Card, { title: "画一张" },
-            h(Area, { value: paintPrompt, onChange: setPaintPrompt, placeholder: "画面描述（300~800 字）：主体在做什么、场景、构图视角、光线、色彩、风格（插画/写实/电影感）、氛围、细节——写得越具体越不跑偏", style: { width: "100%", minHeight: 130 } }),
-            h("div", { style: { display: "flex", gap: 8, marginTop: 10, justifyContent: "flex-end" } },
-              h("button", { type: "button", style: styles.btn(true), disabled: paintBusy || !ig || ig.enabled !== true, onClick: () => paintNow() }, paintBusy ? "画着…（约 1 分钟）" : "生成")),
-            paintResult ? h("div", { style: { marginTop: 12 } }, h("img", { src: paintResult, style: { maxWidth: "100%", borderRadius: 12 } })) : null,
-            h("div", { style: styles.hint }, "提示词建议 800~1200 字；1K 约 1~2 分钟，2K（长边 2048）会明显更慢（12GB 显存不推荐常用）；画完会先审查，通过后才留下（开了「审查后发 QQ」会发到你的私聊）。")),
-          h(Card, { title: "画册" },
-            gallery.length === 0
-              ? h("div", { style: styles.hint }, "还没画过。等她画，或者上面点「生成」。")
-              : h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 } },
-                  gallery.slice(0, 24).map((g) => h("figure", { key: g.file, style: { margin: 0 } },
-                    h("img", { src: `${FISH}/imagegen/image?file=${encodeURIComponent(g.file)}`, style: { width: "100%", borderRadius: 10, display: "block" } }),
-                    h("figcaption", { style: { fontSize: 11, color: "#6E6E73", marginTop: 4, lineHeight: 1.4 } }, String(g.prompt || "").slice(0, 40)))))));
       };
 
       const MemoryTab = () => h("div", null,
@@ -2337,7 +2239,6 @@ window.__ModuleLoader__.load({
         : tab === "models" ? ModelsTab()
         : tab === "stickers" ? StickersTab()
         : tab === "storage" ? h("div", { style: styles.stack }, StorageTab(), ArchiveTab(), LogsTab())
-        : tab === "gallery" ? ImageGenTab()
         : ServiceTab();
 
       return h("div", { style: styles.page, className: "fp2-root" },
@@ -2346,7 +2247,7 @@ window.__ModuleLoader__.load({
           TabBtn("overview", "总览"), TabBtn("channels", "通道与行为"), TabBtn("voice", "语音"),
           TabBtn("memory", "记忆"), TabBtn("person", "人物"), TabBtn("emotion", "心情"),
           TabBtn("persona", "人格设定"), TabBtn("models", "模型 / 用量"), TabBtn("stickers", "表情 / 黑话"),
-          TabBtn("storage", "存储备份"), TabBtn("gallery", "画册"), TabBtn("service", "服务 / 关于")),
+          TabBtn("storage", "存储备份"), TabBtn("service", "服务 / 关于")),
         content,
         toast ? h("div", { role: "status", style: styles.toast }, toast) : null);
     }

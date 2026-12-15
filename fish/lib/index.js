@@ -63,7 +63,6 @@ import { GroupList, groupListPromptLine } from './group-list.js';
 import { tokenizeForBm25 } from './segment.js';
 import { MemoryDigest } from './memory-digest.js';
 import { startAutoSnapshot } from './memory-export.js';
-import { ImageGen } from './imagegen.js';
 import { loadPersona, matchLore, applyMacros } from './persona.js';
 import { memoryLabel as labelMemory } from './memory-label.js';
 import { WorldBooks, loreConfig } from './worldinfo.js';
@@ -633,22 +632,6 @@ async function startup(ctx, config, { log, gate }) {
 	// 记忆摘要：每轮进上下文的长期背景（不依赖检索命中，长会话压缩后也不容易丢）
 	const memoryDigest = new MemoryDigest({ db, clock, callLlm, getConfig: () => currentConfig, log, nameOf });
 
-	// 画图：本机 ComfyUI（Qwen-Image），存本地画册
-	const imageGen = new ImageGen({
-		db, clock, getConfig: () => currentConfig, log, callLlm,
-		// 审查通过后发到主人 QQ 私聊；延迟取 gateway / channel（创建它们时还没建好）
-		sendToMaster: async (bytes, caption) => {
-			try {
-				const uin = String(gateway?.masterQq?.() ?? '').trim();
-				if (!/^\d{5,12}$/.test(uin) || channel === null) return false;
-				const segments = [{ type: 'image', data: { file: `base64://${bytes.toString('base64')}` } }];
-				if (caption) segments.unshift({ type: 'text', data: { text: caption } });
-				await channel.send(`private:${uin}`, segments);
-				return true;
-			} catch { return false; }
-		}
-	});
-
 	function memoryLines(ownerId, query, vec, budget, used = null, { excludePrivate = false, skip = null } = {}) {
 		const out = [];
 		try {
@@ -1107,8 +1090,6 @@ async function startup(ctx, config, { log, gate }) {
 		// 每个自家会话建/恢复好后，把人格卡 + 此刻状态挂到它的 agent 上（不注册全局段，别的会话看不见）
 		agentSections: (agentCtx) => registerAgentSections(agentCtx, { personaText: () => persona.staticText, buildContextBlock, log }),
 		diag,
-		// 画完已主动发过的图：模型回复里再贴同一条路径时跳过（防发两次）
-		recentPaintSent: (p) => imageGen?.wasSentRecently?.(p) === true,
 		soul: {
 			beginTurn,
 			nowLabel,
@@ -1247,38 +1228,6 @@ async function startup(ctx, config, { log, gate }) {
 	ctx.effect(() => () => historyImporter.cancel(), 'dsh-fish-soul: history import');
 
 	step(STARTUP_STEPS[14]);
-	// 画册：让她在自己想画的时候画一张（后台生成，不打扰聊天）
-	async function autoPaintOnce() {
-		try {
-			const cfg = imageGen.cfg();
-			if (!cfg.enabled || !cfg.autoPaint) return;
-			const now = clock.now();
-			const hour = new Date(now + 8 * 3600_000).getUTCHours();
-			if (hour < 8) return; // 深夜不画
-			const last = Number(getKv(db, 'imagegen.lastAuto', 0)) || 0;
-			if (Date.now() - last < 8 * 3600_000) return;
-			if (imageGen.paintedToday() >= cfg.autoPerDay) return;
-			const ping = await imageGen.ping();
-			if (!ping.ok) return;
-			const mood = String(emotion?.promptLine?.() ?? '');
-			const raw = await callLlm(`写一段你现在想画的画面的详细描述（800~1200 字：主体在做什么、场景在哪、构图视角、光线、色彩、氛围、风格是插画还是写实还是电影感、有什么好玩的细节）。只输出这段描述，不要标题、不要解释。你现在的心情：${mood || '平静'}。`, { maxTokens: 60 }).catch(() => '');
-			const prompt = String(raw ?? '').trim().replace(/^["“]|["”]$/g, '').slice(0, cfg.maxPromptChars);
-			if (prompt === '') return;
-			const r = await imageGen.paint({ prompt, note: '自己想的' });
-			setKv(db, 'imagegen.lastAuto', Date.now());
-			log(r.ok ? 'info' : 'warn', `[fish-soul] 自己画了一张：${r.ok ? r.file : r.error}`);
-		} catch (error) {
-			log('warn', `[fish-soul] 自主画图出错：${String(error instanceof Error ? error.message : error)}`);
-		}
-	}
-	ctx.effect(() => {
-		const timer = setInterval(() => { void autoPaintOnce(); }, 20 * 60_000);
-		timer.unref?.();
-		const first = setTimeout(() => { void autoPaintOnce(); }, 90_000);
-		first.unref?.();
-		return () => { clearInterval(timer); clearTimeout(first); };
-	});
-
 	// 记忆库每日 Markdown 快照（本地完整保存：exports/auto/，留最近 7 份）
 	ctx.effect(() => startAutoSnapshot({ db, clock, getConfig: () => currentConfig, log }));
 
@@ -1287,7 +1236,7 @@ async function startup(ctx, config, { log, gate }) {
 		db, clock, embedder, embeddingCfg, worker, life, getConfig, saveConfig, log, gateway, channel, bili, biliClient, browser, biliSocial, douyinSocial,
 		douyin, douyinHost, douyinBrowser, backup, historyImporter, updater, worldBooks,
 		llmRouter, voice, stickers, slang, persona, reloadPersona, webConfig, hasWebTools, webUsedToday, hostWebAvailable, hostWebState, runWebSearch,
-		journal, digester, diary, weekly, storage, chatArchive, diag, emotion, memoryDigest, imageGen,
+		journal, digester, diary, weekly, storage, chatArchive, diag, emotion, memoryDigest,
 		debugRecall: (o) => debugRecall({ db, clock, embedder, embeddingCfg: embeddingCfg(), config: retrievalCfg(), ...o })
 	});
 
@@ -1627,24 +1576,6 @@ async function startup(ctx, config, { log, gate }) {
 				(r.status !== 'active' ? `，状态 ${r.status}` : '');
 		}
 	})), 'dsh-fish-soul: memory_read');
-
-	// ── 工具：画图（本机 ComfyUI / Qwen-Image；画完存画册）──
-	ctx.effect(() => ctx.tools.register(defineTool({
-		name: 'image_gen',
-		description: '画一张图（用主人的本机 ComfyUI / Qwen-Image）。先在心里把画面想具体，再写 800~1200 字的详细描述（主体、动作、场景、构图、光线、色彩、风格、氛围、细节），画完自动审查、存进画册，可以在面板「画册」里看。',
-		parameters: objectSchema({
-			prompt: { type: 'string', required: true, description: '画面描述（800~1200 字：写清楚主体在做什么、场景、构图视角、光线、色彩、风格、氛围和细节——写得越具体，画出来越不跑偏）' },
-			width: { type: 'number', description: '宽（默认 1024，可省）' },
-			height: { type: 'number', description: '高（默认 1024，可省）' }
-		}),
-		output: textOutput,
-		async execute(args) {
-			const cfg = imageGen.cfg();
-			if (!cfg.enabled) return '画图还没开（主人要先在「画册」页打开画图功能）。';
-			const r = await imageGen.paint({ prompt: String(args.prompt ?? ''), width: args.width, height: args.height, note: '对话里画的' });
-			return r.ok ? `画好了：${r.file}（${r.width}×${r.height}，已存进画册；图已经直接发给主人了，回复里不用再贴图）` : `画失败了：${r.error}`;
-		}
-	})), 'dsh-fish-soul: image_gen');
 
 	// ── 工具：send_elsewhere（主人在 QQ 私聊里让她去抖音 / B站 私信自己一条）──
 	ctx.effect(() => ctx.tools.register(defineTool({
