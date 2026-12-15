@@ -908,6 +908,9 @@ window.__ModuleLoader__.load({
             void load();
           } finally { setTrendsBusy(false); }
         };
+        // 热梗列表：上面 5 条直接显示，其余折叠在「其余 N 条」里
+        const TREND_TOP = 5;
+        const trendRow = (it, i) => h("div", { key: it.name || i, style: { padding: "5px 0", borderTop: "1px solid rgba(0,0,0,0.05)", fontSize: 12.5, lineHeight: 1.5 } }, h("b", { style: { fontWeight: 600 } }, it.name), it.explain ? h("span", { style: { color: "#6E6E73" } }, ` — ${it.explain}`) : null, it.lastAt ? h("span", { style: { color: "#AEAEB2", fontSize: 11, marginLeft: 6 } }, fmtTime(it.lastAt)) : null);
         const biliBrowse = bili.browse || {};
         const dyBrowse = douyin.browse || {};
         const biliPost = bili.post || {};
@@ -968,7 +971,13 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", style: styles.btn(true), disabled: trendsBusy, onClick: () => refreshTrends() }, trendsBusy ? "刷新中…" : "立即刷新")),
           (trendsS?.items ?? []).length === 0
             ? h("div", { style: styles.hint }, "还没有热梗——点「立即刷新」试试（联网，几秒钟）")
-            : h("div", { style: { marginTop: 6 } }, (trendsS.items || []).map((it, i) => h("div", { key: i, style: { padding: "5px 0", borderTop: "1px solid rgba(0,0,0,0.05)", fontSize: 12.5, lineHeight: 1.5 } }, h("b", { style: { fontWeight: 600 } }, it.name), it.explain ? h("span", { style: { color: "#6E6E73" } }, ` — ${it.explain}`) : null, it.lastAt ? h("span", { style: { color: "#AEAEB2", fontSize: 11, marginLeft: 6 } }, fmtTime(it.lastAt)) : null))),
+            : h("div", { style: { marginTop: 6 } },
+                (trendsS.items || []).slice(0, TREND_TOP).map(trendRow),
+                (trendsS.items || []).length > TREND_TOP
+                  ? h("details", { style: { marginTop: 2 } },
+                      h("summary", { style: { fontSize: 12, color: "#6E6E73", cursor: "pointer", padding: "5px 0" } }, `其余 ${(trendsS.items || []).length - TREND_TOP} 条（点开看）`),
+                      h("div", null, (trendsS.items || []).slice(TREND_TOP).map(trendRow)))
+                  : null),
           (trendsS?.browsed ?? []).length > 0 ? h("div", { style: styles.hint }, `她最近刷到的：${trendsS.browsed.slice(-5).map((b) => b.title).join(" / ")}`) : null,
         ),
           h(Card, { title: "她主动来找你（主动开口）" },
