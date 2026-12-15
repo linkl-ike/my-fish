@@ -394,6 +394,8 @@ export class LifeEngine {
 	 */
 	async flushDue(p) {
 		const nowVirtual = this.clock.now();
+		// 她自己的念想/提醒（dream）过期太久就别发了（24 虚拟小时）
+		this.db.prepare("UPDATE pending SET status = 'expired' WHERE character_id = 'feiyu' AND status = 'pending' AND origin = 'dream' AND due_at < ?").run(nowVirtual - 24 * 3600_000);
 		// 分享过了时效就不发了（下午刷到的视频晚上再发像翻旧账）
 		this.db.prepare("UPDATE pending SET status = 'expired' WHERE character_id = 'feiyu' AND status = 'pending' AND origin = 'share' AND due_at < ?").run(nowVirtual - SHARE_TTL_VIRTUAL_MS);
 		// 顺口提起过、对方没接着聊：过一阵退回 pending 重来，别让提醒就这么没了（#80）
@@ -444,7 +446,9 @@ export class LifeEngine {
 		// 分享视频：按「主聊天地方」顺序试——抖音优先（原生卡片），失败回落 QQ（链接）
 		const candidates = d.origin === 'share'
 			? (this.masterChannels(proactiveCfg).length > 0 ? this.masterChannels(proactiveCfg) : [d.channel_id])
-			: [d.channel_id];
+			: (d.origin === 'dream' && String(d.channel_id).startsWith('douyin:')
+				? [this.masterChannel(proactiveCfg) || d.channel_id]
+				: [d.channel_id]);
 		const platform = platformOf(candidates[0]);
 		const meta = { origin: d.origin === 'share' ? 'share' : botInitiated ? 'dream' : 'user', pendingId: d.id };
 		// 无论成败都计物理冷却，防止加速模式连发封号
@@ -929,7 +933,10 @@ export class LifeEngine {
 					this.db.prepare(`
 						INSERT INTO pending (character_id, owner_id, channel, channel_id, due_at, reason, status, created_at, origin)
 						VALUES ('feiyu', ?, ?, ?, ?, ?, 'pending', ?, 'dream')
-					`).run(ownerId, last?.channel ?? 'qq-private', last?.channel_id ?? '', dueAt,
+					// 她的主动消息（dream）统一发主人通道：以前取「最近一条记忆的通道」，
+					// 那条记忆若是抖音会话，dream 就永远卡在 pending（抖音只放行视频卡片分享）。
+					const target = this.masterChannel(this.getConfig().proactive ?? {});
+					`).run(ownerId, target.startsWith('douyin:') ? 'douyin-private' : target.startsWith('group:') ? 'qq-group' : 'qq-private', target, dueAt,
 						reasonText, nowVirtual);
 					// 新登记的待办要重新挂闹钟，否则要等下一轮 tick 才发现它（#80）
 					this.armPendingAlarm();

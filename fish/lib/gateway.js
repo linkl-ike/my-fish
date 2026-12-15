@@ -139,7 +139,7 @@ export class ChatGateway {
 	 * @param {object} deps.soul index.js 提供的人格/记忆回调
 	 * @param {(agentCtx: object) => void} [deps.agentSections] 给单个 agent 挂人格卡 / 瞬态块（index.js 传入 registerAgentSections）
 	 */
-	constructor({ ctx, db, clock, getConfig, log, channel, bili = null, browser = null, douyin = null, douyinBrowser = null, canvasConvert = null, soul, voice = null, stickers = null, slang = null, agentSections = null, groupAdmin = null, embedder = null, embeddingCfg = null, diag = null }) {
+	constructor({ ctx, db, clock, getConfig, log, channel, bili = null, browser = null, douyin = null, douyinBrowser = null, canvasConvert = null, soul, voice = null, stickers = null, slang = null, agentSections = null, groupAdmin = null, embedder = null, embeddingCfg = null, diag = null, recentPaintSent = null }) {
 		this.ctx = ctx;
 		this.db = db;
 		this.clock = clock;
@@ -180,6 +180,8 @@ export class ChatGateway {
 		/** 给单个 agent 挂人格卡 / 瞬态块：`(agentCtx) => void`（在 setup 里调，只对那个 agent 生效） */
 		this.agentSections = agentSections;
 		this.diag = diag;
+		// 画完已主动发过的图：模型回复里再贴同一条路径时跳过（防发两次）
+		this.recentPaintSent = recentPaintSent;
 		/** sessionId → chat_session 行（只存我们建的会话） */
 		this.bound = new Map();
 		/** channelId → Promise<Agent>（同一聊天并发来消息时只建一个会话） */

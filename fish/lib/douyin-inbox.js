@@ -55,7 +55,7 @@ export class DouyinInbox {
 				CREATE INDEX IF NOT EXISTS douyin_inbox_status_id ON douyin_inbox(status,id);
 			`);
 		}
-	} catch { /* 迁移失败就沿用旧表，最多继续按旧键去重 */ }
+	} catch { /* 迁移失败就沿用旧表，最多继续按旧键去重 */ this.legacy = true; }
 	db.exec(`CREATE TABLE IF NOT EXISTS douyin_inbox (
    id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL, user_id TEXT NOT NULL DEFAULT '', message_id TEXT NOT NULL,
    payload TEXT NOT NULL, status TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
@@ -139,9 +139,14 @@ export class DouyinInbox {
  record(key, cursor, messages, gap = null) {
   this.db.exec('BEGIN');
   try {
-   const stmt=this.db.prepare("INSERT INTO douyin_inbox(channel_id,user_id,message_id,payload,status,created_at,updated_at) VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(user_id,message_id) DO UPDATE SET channel_id=excluded.channel_id, payload=excluded.payload, updated_at=excluded.updated_at");
+   const stmt = this.legacy === true
+    ? this.db.prepare("INSERT OR IGNORE INTO douyin_inbox(channel_id,message_id,payload,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)")
+    : this.db.prepare("INSERT INTO douyin_inbox(channel_id,user_id,message_id,payload,status,created_at,updated_at) VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(user_id,message_id) DO UPDATE SET channel_id=excluded.channel_id, payload=excluded.payload, updated_at=excluded.updated_at");
    const now=Date.now();
-   for(const m of messages) stmt.run(m.channelId,String(m.userId ?? ''),m.messageId,JSON.stringify(m),now,now);
+   for(const m of messages) {
+    if (this.legacy === true) stmt.run(m.channelId,m.messageId,JSON.stringify(m),now,now);
+    else stmt.run(m.channelId,String(m.userId ?? ''),m.messageId,JSON.stringify(m),now,now);
+   }
    // 同一会话的同一类读取缺口在用户确认前只保留一条；轮询会反复看到
    // 相同的窗口错位，不能把一条问题放大成几十条提示。
    if (gap) this.db.prepare("INSERT INTO douyin_inbox_gap(channel_id,reason,created_at) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM douyin_inbox_gap WHERE channel_id=? AND reason=? AND acknowledged=0)").run(gap.channelId,gap.reason,now,gap.channelId,gap.reason);
