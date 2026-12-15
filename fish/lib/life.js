@@ -783,7 +783,11 @@ export class LifeEngine {
 		};
 		void Promise.resolve()
 			.then(() => src.run({}))
-			.then((r) => { if (r && r.ok === false) refund(String(r.error ?? '没刷成')); })
+			.then((r) => {
+				if (r && r.ok === false) refund(String(r.error ?? '没刷成'));
+				// 顺手记下她刷到的视频标题（热梗库提炼时会用上——她看过的梗最鲜活）
+				else if (r && Array.isArray(r.watched) && r.watched.length > 0) this.trends?.noteBrowsed?.(src.label, r.watched);
+			})
 			.catch((error) => {
 				this.log('warn', `[fish-soul] 刷${src.label}失败：${String(error instanceof Error ? error.message : error)}`);
 				refund(String(error instanceof Error ? error.message : error).slice(0, 60));

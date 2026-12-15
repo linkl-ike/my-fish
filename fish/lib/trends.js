@@ -34,6 +34,7 @@ const SOURCES = [
 ];
 const KEY = 'trends.items';
 const LAST_TRY_KEY = 'trends.lastTry';
+const BROWSE_KEY = 'trends.browsed';
 
 export class Trends {
   /**
@@ -57,6 +58,33 @@ export class Trends {
   }
 
   enabled() { return this.cfg().enabled; }
+
+  /**
+   * 记下她刚刷到的视频标题（最近 20 条）——热梗提炼时当一个来源：
+   * 她自己看过的视频里冒出来的梗 / 新词，比热榜更鲜活。
+   */
+  noteBrowsed(platform, watched) {
+    try {
+      const list = (Array.isArray(watched) ? watched : [])
+        .map((w) => ({
+          title: String(w?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
+          author: String(w?.owner ?? w?.author ?? '').replace(/\s+/g, ' ').trim().slice(0, 20),
+        }))
+        .filter((x) => x.title !== '');
+      if (list.length === 0) return;
+      const prev = getKv(this.db, BROWSE_KEY, []);
+      const arr = Array.isArray(prev) ? prev : [];
+      const seen = new Set(arr.map((x) => x.title));
+      const added = [];
+      for (const x of list) {
+        if (seen.has(x.title)) continue;
+        seen.add(x.title);
+        added.push({ ...x, platform, at: Date.now() });
+      }
+      if (added.length === 0) return;
+      setKv(this.db, BROWSE_KEY, [...arr, ...added].slice(-20));
+    } catch { /* 记梗失败不影响刷视频 */ }
+  }
 
   /** 当前热梗库（{ at, items:[{name,explain}] }）或 null。 */
   get() {
@@ -106,6 +134,15 @@ export class Trends {
         }
       } catch { /* 单个源失败不影响其它 */ }
     }));
+    // 她自己刷到的视频标题也算一个来源（最鲜活：她真看过）
+    try {
+      const browsed = getKv(this.db, BROWSE_KEY, []);
+      if (Array.isArray(browsed)) {
+        for (const b of browsed.slice(-10)) {
+          if (b && b.title) out.push({ source: '她刷到的', title: String(b.title).slice(0, 60) });
+        }
+      }
+    } catch { /* 忽略 */ }
     return out;
   }
 
@@ -116,7 +153,7 @@ export class Trends {
     const list = titles.slice(0, 36).map((x) => `[${x.source}] ${x.title}`).join('\n');
     const raw = await this.callLlm(
       `下面是今天 B站 / 微博 / 抖音 的热榜标题（可能混有新闻、广告、明星八卦）。\n${list}\n\n` +
-      '请提炼出 5~7 个「最近网上大家在聊、能拿来闲聊的梗 / 热门话题」（跳过严肃新闻、时政、灾难、广告）。' +
+      '请提炼出 5~7 个「最近网上大家在聊、能拿来闲聊的梗 / 热门话题」（跳过严肃新闻、时政、灾难、广告；带 [她刷到的] 的是她自己刷过的视频，优先看看里面有没有能聊的梗 / 话题）。' +
       '每个给：name（梗 / 话题名，≤14 字）+ explain（一句人话解释，≤40 字，像跟朋友说话）。' +
       '只输出 JSON 数组：[{"name":"...","explain":"..."}]，不要其它文字。',
       { maxTokens: 360, feature: 'trends' },
