@@ -957,7 +957,7 @@ window.__ModuleLoader__.load({
               (douyin.recent || []).slice(0, 6).map((r, i) => h("div", { key: `d${i}`, style: { padding: "3px 0", borderTop: "1px solid rgba(128,128,128,0.1)", fontSize: 12 } },
                 h("div", null, `[抖音] ${r.title || ""}${r.author ? ` · ${r.author}` : ""}${r.liked ? " ❤" : ""}${r.skipped ? "（跳过）" : ""}`),
                 r.impression ? h("div", { style: { opacity: 0.65 } }, String(r.impression).slice(0, 90)) : null)))),
-        h(Card, { fold: true, title: "最近网上在聊（热梗库）", sub: trendsS ? (trendsS.items || []).length + " 条 · 上次 " + (trendsS.at ? fmtTime(trendsS.at) : "未刷新") : "未刷新" },
+        h(Card, { title: "最近网上在聊（热梗库）" },
           h("div", { style: styles.hint }, "定时抓 B站 / 微博 / 抖音热榜 + 她刷到的视频，提炼成能聊的梗 / 话题。旧梗会累积保留，超过「保留天数」自动遗忘（同名再出现只更新最后出现时间）；每轮只注入最近活跃的前几条。"),
           h(Row, { label: "启用" }, h(Switch, { checked: trendsS?.enabled !== false, onChange: (v) => saveTrends({ enabled: v }) })),
           h(Row, { label: "刷新间隔" }, h(Select, { value: String(trendsS?.refreshHours ?? 6), options: [["2", "2 小时"], ["4", "4 小时"], ["6", "6 小时"], ["12", "12 小时"], ["24", "24 小时"]], onChange: (v) => saveTrends({ refreshHours: Number(v) }) })),
