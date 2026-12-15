@@ -534,6 +534,10 @@ window.__ModuleLoader__.load({
                       void load();
                     } }, "重置为平静")))
                 : h("div", { style: styles.hint }, "还没拿到心情数据（重启 DSH 后引擎会加载新模块）")),
+            h(Card, { title: "最近 7 天的心情" },
+              (e && e.history && e.history.length > 0)
+                ? h("div", null, e.history.map((hx) => h(Row, { label: String(hx.date || "").slice(5) }, h("span", null, hx.mood || "—"))))
+                : h("div", { style: styles.hint }, "还没记录（每天生成日程时会记下当天的心情基调）")),
             h(Card, { title: "情绪通道" },
               e && (e.channels || []).length > 0
                 ? (e.channels || []).map((c) => h(Row, { key: c.key, label: c.label }, h("span", { style: styles.mono }, `${Math.round((c.value || 0) * 100)}%`)))
@@ -1662,6 +1666,7 @@ window.__ModuleLoader__.load({
             p ? h("div", { style: { marginTop: 8 } },
               h(Row, { label: "关系" }, h("span", null, (STAGE_OPTS.find(([k]) => k === p.relationStage) || [p.relationStage, p.relationStage])[1])),
               h(Row, { label: "好感" }, h("span", null, `${p.affinity ?? "—"}`)),
+              h(Row, { label: "认识" }, h("span", null, p.firstSeenAt ? (Math.max(1, Math.floor((Date.now() - p.firstSeenAt) / 86400000) + 1) + " 天（" + new Date(p.firstSeenAt).toLocaleDateString("zh-CN") + "）") : "—")),
               h(Row, { label: "互动次数" }, h("span", null, `${p.interactionCount ?? 0} 次`)),
               h(Row, { label: "最近见到" }, h("span", null, p.lastSeenAt ? fmtTime(p.lastSeenAt) : "—")),
               h(Row, { label: "阶段锁定" }, h("span", null, p.stageLocked ? "已锁定（手动）" : "自动"))) : null),

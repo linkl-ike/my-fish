@@ -168,7 +168,11 @@ export function fishSoulConfigSchema(z) {
 			topK: z.number().default(5),
 			tokenBudget: z.number().default(1200)
 		}).default({}),
-		// 热梗库：定时抓 B站/微博/抖音热榜，提炼「最近网上在聊」注入上下文
+		// 感情 / 关系：吃醋（默认开，可关）
+	relations: z.object({
+			jealous: z.boolean().default(true),
+		}).default({}),
+	// 热梗库：定时抓 B站/微博/抖音热榜，提炼「最近网上在聊」注入上下文
 	trends: z.object({
 			enabled: z.boolean().default(true),
 			refreshHours: z.number().default(6),

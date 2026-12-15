@@ -694,11 +694,39 @@ async function startup(ctx, config, { log, gate }) {
 	 * #41：本函数只在我们自己的 agent 的 scope 里被调用（gateway setup 时挂的），宿主其他会话
 	 * 压根没有这个 context provider —— 不再需要 #40 那种「先判断是不是鱼的会话再返回空串」。
 	 */
+	/** 关系行：阶段 / 好感 / 认识天数 + 刚升级时给一句小提示（按本轮说话人）。 */
+	function relationLine(session) {
+		try {
+			const speakers = Array.isArray(session?.speakers) ? session.speakers : [];
+			const owner = speakers.find((s) => typeof s?.ownerId === 'string' && s.ownerId.startsWith('user:'));
+			if (owner === undefined) return '';
+			const cid = owner.ownerId.slice(5);
+			const p = db.prepare('SELECT * FROM person WHERE canonical_id = ?').get(cid);
+			if (p === undefined || p.deleted_at) return '';
+			const stage = String(p.relation_stage ?? 'stranger');
+			const stageName = STAGE_LABEL[stage] ?? stage;
+			const aff = Math.round(effectiveAffinity(p, Date.now()));
+			const days = p.first_seen_at ? Math.max(1, Math.floor((Date.now() - Number(p.first_seen_at)) / 86_400_000) + 1) : null;
+			const who = cid === 'master' ? '你和主人' : ('你和' + (p.display_name || '对方'));
+			let line = '[关系] ' + who + '：' + stageName + ' · 好感 ' + aff + '/100' + (days !== null ? ' · 认识 ' + days + ' 天' : '') + '。';
+			// 阶段刚升级（对比上次记录）→ 自然表达一下小开心
+			const key = 'relation.lastStage.' + cid;
+			const last = String(getKv(db, key, '') || '');
+			if (last !== '' && last !== stage && (stage === 'friend' || stage === 'close')) {
+				line += '（你们的关系刚从「' + (STAGE_LABEL[last] ?? last) + '」变成「' + stageName + '」——有点小开心，可以自然提一句，别刻意。）';
+			}
+			if (last !== stage) setKv(db, key, stage);
+			return line;
+		} catch { return ''; }
+	}
+
 	function buildContextBlock(arg) {
 		const session = sessionFor(arg?.agent?.id ?? arg?.scope?.id ?? arg?.sessionId);
 		const lines = [stateLine()];
 		// 最近网上在聊的梗 / 热点（没有就不加）——让她聊得出外面的世界
 		try { const t = trends.contextLine(); if (t !== '') lines.push(t); } catch { /* 热梗注入失败不影响主流程 */ }
+		// 关系行：阶段 / 好感 / 认识天数（主人与熟人）——让「我们走到哪了」有存在感
+		try { const rl = relationLine(session); if (rl !== '') lines.push(rl); } catch { /* 关系行失败不影响主流程 */ }
 		// 今日状态：按日期 hash 定的随机（同一天稳定）——让她的「电量 / 话量」每天有点不一样
 		try {
 			const dateStr = clock.getRoleDateParts().dateStr;
@@ -870,6 +898,11 @@ async function startup(ctx, config, { log, gate }) {
 			'- 不说「作为一个 AI」「我理解你的感受」这类话；对方没问就别主动给建议、别讲大道理',
 			'- 会吐槽、会怼、会撒娇、会装傻、会懒得理；不想接话时照通道规则只输出 [不回]',
 			'- 不用每句都完美：偶尔少字、重复、说半句，很正常；梗 / 表情 / 黑话看心情用，别每句都甩');
+		// 感情：会哄人 / 情绪修复 / 雷点（P0）
+		lines.push('[情绪回应] 对方情绪不好时：先接住（"怎么了""我在"），别急着讲道理 / 给方案 / 转移话题；对方生气 / 对你发火时：先认错或哄（"是我不好""别气了"），别辩解；如果最近一次聊天你说话重了或让他不舒服：下次可以主动递个台阶（"刚才是不是我说重了"），别反复提；对方说"没事"：别追问，留一句"想说的时候我都在"；对方说过的雷区（不喜欢的事）别重复，不确定就避开。');
+		if (currentConfig.relations?.jealous !== false) {
+			lines.push('[吃醋] 如果对方提到别的异性 / 对别人好：可以轻微酸一句（"哼，那你去找她啊"），但别质问、别失控、别翻旧账；不确定就别醋。');
+		}
 		if (replyIsQq && !desktopTurn) {
 			const images = gateway?.listImages(session.workspacePath) ?? [];
 			lines.push('[QQ 回复规则] 你的最后一条回复会原样发到 QQ' +
