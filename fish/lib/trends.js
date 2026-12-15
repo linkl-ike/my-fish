@@ -54,7 +54,14 @@ export class Trends {
 
   cfg() {
     const c = this.getConfig()?.trends ?? {};
-    return { enabled: c.enabled !== false, refreshHours: Math.max(1, Number(c.refreshHours ?? 6) || 6) };
+    return {
+      enabled: c.enabled !== false,
+      refreshHours: Math.max(1, Number(c.refreshHours ?? 6) || 6),
+      // 每次提炼多少条（库容量；多出来的只在面板看，不进上下文）
+      maxItems: Math.min(20, Math.max(5, Math.floor(Number(c.maxItems ?? 10) || 10))),
+      // 每轮注入多少条（上下文预算；默认 5 条约 260 字）
+      contextItems: Math.min(8, Math.max(1, Math.floor(Number(c.contextItems ?? 5) || 5))),
+    };
   }
 
   enabled() { return this.cfg().enabled; }
@@ -153,7 +160,7 @@ export class Trends {
     const list = titles.slice(0, 36).map((x) => `[${x.source}] ${x.title}`).join('\n');
     const raw = await this.callLlm(
       `下面是今天 B站 / 微博 / 抖音 的热榜标题（可能混有新闻、广告、明星八卦）。\n${list}\n\n` +
-      '请提炼出 5~7 个「最近网上大家在聊、能拿来闲聊的梗 / 热门话题」（跳过严肃新闻、时政、灾难、广告；带 [她刷到的] 的是她自己刷过的视频，优先看看里面有没有能聊的梗 / 话题）。' +
+      '请提炼出 ' + this.cfg().maxItems + ' 个「最近网上大家在聊、能拿来闲聊的梗 / 热门话题」（跳过严肃新闻、时政、灾难、广告；带 [她刷到的] 的是她自己刷过的视频，优先看看里面有没有能聊的梗 / 话题）。' +
       '每个给：name（梗 / 话题名，≤14 字）+ explain（一句人话解释，≤40 字，像跟朋友说话）。' +
       '只输出 JSON 数组：[{"name":"...","explain":"..."}]，不要其它文字。',
       { maxTokens: 360, feature: 'trends' },
@@ -169,19 +176,21 @@ export class Trends {
         explain: String(x?.explain ?? '').replace(/\s+/g, ' ').trim().slice(0, 48),
       }))
       .filter((x) => x.name !== '')
-      .slice(0, 7);
+      .slice(0, this.cfg().maxItems);
     if (items.length === 0) return false;
     setKv(this.db, KEY, { at: Date.now(), items });
     return true;
   }
 
   /** 上下文里的一行（≤maxChars 字）；没有就空串。 */
-  contextLine(maxChars = 220) {
+  contextLine(maxChars = 300) {
     if (!this.enabled()) return '';
     const cur = this.get();
     if (!cur || cur.items.length === 0) return '';
-    const line = '【最近网上在聊】' + cur.items.map((x, i) => `${i + 1}. ${x.name}${x.explain ? `（${x.explain}）` : ''}`).join('；')
+    // 只注入前 contextItems 条（默认 5 条）：库可以大，上下文预算固定，不随库膨胀。
+    const picked = cur.items.slice(0, this.cfg().contextItems);
+    const line = '【最近网上在聊】' + picked.map((x, i) => (i + 1) + '. ' + x.name + (x.explain ? '（' + String(x.explain).slice(0, 36) + '）' : '')).join('；')
       + '。聊天时顺其自然用，别硬凹、别每句都甩梗。';
-    return line.length > maxChars ? `${line.slice(0, maxChars)}…` : line;
+    return line.length > maxChars ? line.slice(0, maxChars) + '…' : line;
   }
 }

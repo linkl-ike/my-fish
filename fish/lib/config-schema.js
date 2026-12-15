@@ -172,6 +172,8 @@ export function fishSoulConfigSchema(z) {
 	trends: z.object({
 			enabled: z.boolean().default(true),
 			refreshHours: z.number().default(6),
+			maxItems: z.number().default(10),
+			contextItems: z.number().default(5),
 		}).default({}),
 	proactive: z.object({
 			enabled: z.boolean().default(true),

@@ -349,6 +349,8 @@ export function registerRoutes(ctx, deps) {
 						ok: true,
 						enabled: trends?.enabled?.() !== false,
 						refreshHours: trends?.cfg?.().refreshHours ?? 6,
+						maxItems: trends?.cfg?.().maxItems ?? 10,
+						contextItems: trends?.cfg?.().contextItems ?? 5,
 						at: cur?.at ?? null,
 						items: cur?.items ?? [],
 						browsed: getKv(db, 'trends.browsed', []) ?? [],
@@ -365,9 +367,15 @@ export function registerRoutes(ctx, deps) {
 						...(body.refreshHours !== undefined
 							? { refreshHours: Math.min(24, Math.max(1, Math.floor(Number(body.refreshHours) || 6))) }
 							: {}),
+						...(body.maxItems !== undefined
+							? { maxItems: Math.min(20, Math.max(5, Math.floor(Number(body.maxItems) || 10))) }
+							: {}),
+						...(body.contextItems !== undefined
+							? { contextItems: Math.min(8, Math.max(1, Math.floor(Number(body.contextItems) || 5))) }
+							: {}),
 					};
 					saveConfig({ trends: next });
-					return send(200, { ok: true, enabled: next.enabled !== false, refreshHours: next.refreshHours ?? 6 });
+					return send(200, { ok: true, enabled: next.enabled !== false, refreshHours: next.refreshHours ?? 6, maxItems: next.maxItems ?? 10, contextItems: next.contextItems ?? 5 });
 				}
 				if (method === 'POST' && path === '/trends/refresh') {
 					if (!sameOrigin(req)) return send(403, { ok: false, error: 'forbidden' });

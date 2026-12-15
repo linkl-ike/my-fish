@@ -950,6 +950,8 @@ window.__ModuleLoader__.load({
           h("div", { style: styles.hint }, "定时抓 B站 / 微博 / 抖音热榜 + 她刷到的视频，用模型提炼成能聊的梗 / 话题，每轮进她上下文（聊天和主动消息都带）。"),
           h(Row, { label: "启用" }, h(Switch, { checked: trendsS?.enabled !== false, onChange: (v) => saveTrends({ enabled: v }) })),
           h(Row, { label: "刷新间隔" }, h(Select, { value: String(trendsS?.refreshHours ?? 6), options: [["2", "2 小时"], ["4", "4 小时"], ["6", "6 小时"], ["12", "12 小时"], ["24", "24 小时"]], onChange: (v) => saveTrends({ refreshHours: Number(v) }) })),
+          h(Row, { label: "每次提炼" }, h(Select, { value: String(trendsS?.maxItems ?? 10), options: [["6", "6 条"], ["8", "8 条"], ["10", "10 条"], ["12", "12 条"], ["15", "15 条"]], onChange: (v) => saveTrends({ maxItems: Number(v) }) })),
+          h(Row, { label: "每轮注入" }, h(Select, { value: String(trendsS?.contextItems ?? 5), options: [["3", "3 条（省）"], ["4", "4 条"], ["5", "5 条"], ["6", "6 条（多）"]], onChange: (v) => saveTrends({ contextItems: Number(v) }) })),
           h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" } },
             h("span", { style: styles.hint }, trendsS?.at ? `上次刷新：${fmtTime(trendsS.at)}` : "还没刷新过"),
             h("button", { type: "button", style: styles.btn(true), disabled: trendsBusy, onClick: () => refreshTrends() }, trendsBusy ? "刷新中…" : "立即刷新")),
