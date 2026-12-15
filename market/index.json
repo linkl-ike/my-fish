@@ -89,16 +89,16 @@
         }
       },
       "dist-tags": {
-        "latest": "1.5.1"
+        "latest": "1.5.2"
       },
       "versions": [
         {
-          "version": "1.5.1",
-          "publishTimestamp": 1797319421,
+          "version": "1.5.2",
+          "publishTimestamp": 1797319789,
           "source": {
             "type": "git",
             "url": "https://github.com/linkl-ike/my-fish",
-            "commit": "401008ddbea3ad2118cb71b88afc921b36fab89f"
+            "commit": "PENDING"
           },
           "engines": {
             "dsh": ">=0.2.1"

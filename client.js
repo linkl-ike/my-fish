@@ -77,11 +77,11 @@ window.__ModuleLoader__.load({
     // 苹果风：系统字体、大留白、18px 圆角、柔和阴影、克制的蓝/绿/红
     const styles = {
       page: {
-        padding: "26px 30px 44px", height: "100%", overflow: "auto", boxSizing: "border-box",
+        padding: "22px 26px 40px", height: "100%", overflow: "auto", boxSizing: "border-box",
         fontSize: 13.5, lineHeight: 1.62, color: "#1D1D1F", background: "#F5F5F7",
         WebkitFontSmoothing: "antialiased", fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif",
       },
-      tabs: { display: "flex", gap: 3, flexWrap: "wrap", marginBottom: 22, padding: 4, borderRadius: 14, background: "rgba(0,0,0,0.045)", width: "fit-content", maxWidth: "100%" },
+      tabs: { display: "flex", gap: 3, flexWrap: "wrap", marginBottom: 18, padding: 4, borderRadius: 14, background: "rgba(0,0,0,0.045)", width: "fit-content", maxWidth: "100%" },
       tab: (active) => ({
         font: "inherit", fontSize: 13, fontWeight: active ? 600 : 500, padding: "7px 15px", borderRadius: 10, cursor: "pointer",
         border: "none", background: active ? "#1D1D1F" : "transparent", color: active ? "#FFFFFF" : "#3A3A3C",
@@ -90,11 +90,11 @@ window.__ModuleLoader__.load({
       grid: { display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" },
       stack: { display: "flex", flexDirection: "column", gap: 16 },
       card: {
-        background: "#FFFFFF", border: "1px solid rgba(0,0,0,0.055)", borderRadius: 18, padding: "18px 20px",
-        flex: "1 1 340px", minWidth: 280, boxShadow: "0 1px 2px rgba(0,0,0,0.035), 0 6px 20px rgba(0,0,0,0.025)",
+        background: "#FFFFFF", border: "1px solid rgba(0,0,0,0.045)", borderRadius: 16, padding: "16px 18px",
+        flex: "1 1 340px", minWidth: 280, boxShadow: "0 1px 2px rgba(0,0,0,0.03), 0 4px 14px rgba(0,0,0,0.02)",
       },
       title: { margin: "0 0 12px", fontSize: 15, fontWeight: 600, letterSpacing: "0.1px", color: "#1D1D1F" },
-      row: { display: "flex", alignItems: "center", gap: 12, padding: "9px 0", borderTop: "1px solid rgba(0,0,0,0.05)" },
+      row: { display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderTop: "1px solid rgba(0,0,0,0.05)" },
       label: { color: "#6E6E73", fontSize: 12.5, minWidth: 96 },
       control: { flex: "1 1 auto", display: "flex", gap: 8, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap" },
       input: {
@@ -108,7 +108,9 @@ window.__ModuleLoader__.load({
         background: primary ? "#0071E3" : "rgba(0,0,0,0.055)",
         color: primary ? "#FFFFFF" : "#1D1D1F",
       }),
-      hint: { color: "#6E6E73", fontSize: 12, marginTop: 8 },
+      summary: { fontSize: 14.5, fontWeight: 600, letterSpacing: "0.1px", color: "#1D1D1F", padding: "14px 18px", cursor: "pointer", userSelect: "none" },
+      foldBody: { padding: "0 18px 14px" },
+      hint: { color: "#6E6E73", fontSize: 11.5, marginTop: 8 },
       dot: (ok) => ({ display: "inline-block", width: 8, height: 8, borderRadius: 999, marginRight: 6, background: ok ? "#34C759" : "#FF3B30" }),
       mono: { fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace", fontSize: 12, color: "#6E6E73" },
       toast: {
@@ -210,7 +212,15 @@ window.__ModuleLoader__.load({
       value: value ?? "", style: styles.input, onChange: (e) => onChange(e.target.value),
     }, (options || []).map(([v, label]) => h("option", { key: v, value: v }, label)));
     const Row = ({ label, children }) => h("div", { style: styles.row }, h("span", { style: styles.label }, label), h("div", { style: styles.control }, children));
-    const Card = ({ title, children, flex }) => h("section", { style: { ...styles.card, ...(flex ? { flex } : {}) } }, h("h3", { style: styles.title }, title), children);
+    const Card = ({ title, children, flex, fold }) => {
+      const base = { ...styles.card, ...(flex ? { flex } : {}) };
+      if (fold === true) {
+        return h("details", { style: { ...base, padding: 0 } },
+          h("summary", { style: styles.summary }, title),
+          h("div", { style: styles.foldBody }, children));
+      }
+      return h("section", { style: base }, h("h3", { style: styles.title }, title), children);
+    };
 
     const Status = ({ ok, children }) => h("span", null, h("span", { style: styles.dot(ok) }), children);
 
@@ -519,7 +529,7 @@ window.__ModuleLoader__.load({
                       void load();
                     } }, "重置为平静")))
                 : h("div", { style: styles.hint }, "还没拿到心情数据（重启 DSH 后引擎会加载新模块）")),
-            h(Card, { title: "情绪通道" },
+            h(Card, { fold: true, title: "情绪通道" },
               e && (e.channels || []).length > 0
                 ? (e.channels || []).map((c) => h(Row, { key: c.key, label: c.label }, h("span", { style: styles.mono }, `${Math.round((c.value || 0) * 100)}%`)))
                 : h("div", { style: styles.hint }, "最近没有明显的情绪起伏")),
@@ -528,7 +538,7 @@ window.__ModuleLoader__.load({
                 ? (e.recent || []).map((r, i) => h("div", { key: i, style: { padding: "5px 0", borderTop: "1px solid rgba(128,128,128,0.12)", fontSize: 12 } },
                     `${fmtTime(r.at)} · ${r.label || r.tag || "事件"}${r.source ? `（${r.source}）` : ""} · 快乐 ${Number(r.delta?.p) >= 0 ? "+" : ""}${r.delta?.p ?? 0}，唤醒 ${Number(r.delta?.a) >= 0 ? "+" : ""}${r.delta?.a ?? 0}`))
                 : h("div", { style: styles.hint }, "还没有记录")),
-            h(Card, { title: "它是怎么工作的" },
+            h(Card, { fold: true, title: "它是怎么工作的" },
               h("div", { style: styles.hint },
                 "融合自 dsh-emotion-memory 的思路（MIT）：PAD 三维连续场（快乐 / 唤醒 / 掌控）· 14 个情绪通道 · 派生情绪（心疼、吃醋、想念…）· 精力。全部规则驱动，不调模型、不额外花 token；每 5 分钟向基线回落，精力随聊天下降、跨夜恢复。",
                 h("br"), "只影响语气：不改记忆、不改人格、不改事实。"))),
@@ -563,7 +573,7 @@ window.__ModuleLoader__.load({
               const gaps = Number(box.gapCount ?? 0);
               return h(Row, { label: "抖音收件箱" }, h(Status, { ok: n === 0 && gaps === 0 }, n === 0 && gaps === 0 ? "没有未确认消息" : `${n} 条未确认 · ${gaps} 个遗漏提示（去「通道 → 抖音」处理）`));
             })()),
-          h(Card, { title: "SurfCore 归档" },
+          h(Card, { fold: true, title: "SurfCore 归档" },
             h(Row, { label: "版本" }, h("span", null, sc.version || "—")),
             h(Row, { label: "记忆卡" }, h("span", null, sc.archive ? `${sc.archive.cardRecords} 条（QQ ${sc.archive.cardByScope.qq} / B站 ${sc.archive.cardByScope.bili}）` : "—")),
             h(Row, { label: "B站记忆库" }, h("span", null, sc.archive ? `${sc.archive.biliMemoryEntries} 条` : "—")),
@@ -637,7 +647,7 @@ window.__ModuleLoader__.load({
             } }, "打开抖音登录窗口"),
             h("button", { type: "button", style: styles.btn(false), disabled: busy, onClick: () => act("/douyin/window", { show: true }, "已显示抖音窗口") }, "显示抖音窗口")),
           h("div", { style: styles.hint }, "登录完记得在上面把对应通道的「启用」打开；QQ 需要本机装 SnowLuma（OneBot 网关）。")),
-        h(Card, { title: "QQ" },
+        h(Card, { fold: true, title: "QQ" },
           h(Row, { label: "启用" }, h(Switch, { checked: qq.enabled === true, onChange: (v) => saveChannel("qq", { enabled: v, wsUrl: qq.wsUrl || "ws://127.0.0.1:3001" }, "QQ") })),
           h(Row, { label: "主人 QQ" }, h(Text, { value: qq.masterQqUin || "", onChange: (v) => setChannels({ ...channels, qq: { ...qq, masterQqUin: v } }) })),
           h(Row, { label: "私聊白名单" }, h(Text, { value: (qq.privateAllowList || []).join(","), placeholder: "逗号分隔", onChange: (v) => setChannels({ ...channels, qq: { ...qq, privateAllowList: v.split(",").map((x) => x.trim()).filter(Boolean) } }) })),
@@ -653,7 +663,7 @@ window.__ModuleLoader__.load({
               enabled: qq.enabled === true, wsUrl: qq.wsUrl || "ws://127.0.0.1:3001",
               masterQqUin: qq.masterQqUin || "", privateAllowList: qq.privateAllowList || [], groupAllowList: qq.groupAllowList || [],
             }, "QQ") }, "保存 QQ"))),
-        h(Card, { title: "抖音" },
+        h(Card, { fold: true, title: "抖音" },
           h(Row, { label: "启用" }, h(Switch, { checked: douyin.enabled === true, onChange: (v) => saveChannel("douyin", { enabled: v, window: douyin.host?.window || douyin.window || "background" }, "抖音") })),
           h(Row, { label: "自动回复" }, h(Switch, { checked: douyin.autoReply === true, onChange: (v) => saveChannel("douyin", { autoReply: v }, "抖音") })),
           h(Row, { label: "主人 uid" }, h(Text, { value: douyin.masterUid || "", placeholder: "douyin:数字uid", onChange: (v) => setChannels({ ...channels, douyin: { ...douyin, masterUid: v } }) })),
@@ -664,13 +674,13 @@ window.__ModuleLoader__.load({
               masterUid: douyin.masterUid || "", replyAll: douyin.replyAll === true,
               window: douyin.host?.window || "background",
             }, "抖音") }, "保存抖音"))),
-        h(Card, { title: "B站" },
+        h(Card, { fold: true, title: "B站" },
           h(Row, { label: "启用" }, h(Switch, { checked: bili.enabled === true, onChange: (v) => saveChannel("bili", { enabled: v }, "B站") })),
           h(Row, { label: "自动回复" }, h(Switch, { checked: bili.autoReply === true, onChange: (v) => saveChannel("bili", { autoReply: v }, "B站") })),
           h(Row, { label: "主人 UID" }, h(Text, { value: bili.masterUid || "", onChange: (v) => setChannels({ ...channels, bili: { ...bili, masterUid: v } }) })),
           h("div", { style: { marginTop: 8, textAlign: "right" } },
             h("button", { type: "button", style: styles.btn(true), disabled: busy, onClick: () => saveChannel("bili", { enabled: bili.enabled === true, autoReply: bili.autoReply === true, masterUid: bili.masterUid || "" }, "B站") }, "保存 B站"))),
-        h(Card, { title: "上网查" },
+        h(Card, { fold: true, title: "上网查" },
           h(Row, { label: "启用" }, h(Switch, { checked: web.enabled === true, onChange: (v) => postJson(`${FISH}/models/config`, { web: { enabled: v } }).then(load) })),
           h(Row, { label: "服务" }, h(Select, { value: web.provider || "host", options: [["host", "DSH 自带"], ["bocha", "博查"], ["tavily", "Tavily"], ["brave", "Brave"], ["searxng", "SearXNG"]], onChange: (v) => postJson(`${FISH}/models/config`, { web: { provider: v } }).then(load) })),
           h(Row, { label: "每天上限" }, h(Num, { value: web.perDay ?? 20, min: 0, max: 500, onChange: (v) => postJson(`${FISH}/models/config`, { web: { perDay: v } }).then(load) })),
@@ -681,7 +691,7 @@ window.__ModuleLoader__.load({
             notify(r && r.ok ? `搜索可用：${(r.results || []).length} 条结果` : `测试失败：${(r && r.error) || ""}`);
           } }, "用当前服务搜一次")),
           h("div", { style: styles.hint }, `今日已用 ${web.usedToday ?? 0} 次 · 选 "DSH 自带" 时在聊天里用宿主的 web_search`)),
-        h(Card, { title: "抖音 · 浏览器控制" },
+        h(Card, { fold: true, title: "抖音 · 浏览器控制" },
           h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" } },
             h("button", { type: "button", style: styles.btn(true), disabled: busy, onClick: () => act("/douyin/browser/start", {}, "抖音浏览器已启动") }, "启动浏览器"),
             h("button", { type: "button", style: styles.btn(false), disabled: busy, onClick: () => act("/douyin/browser/close", {}, "已关闭") }, "关闭浏览器"),
@@ -759,7 +769,7 @@ window.__ModuleLoader__.load({
           dqShot ? h("img", { src: dqShot, alt: "抖音截图", style: { maxWidth: "100%", marginTop: 8, borderRadius: 8 } }) : null,
           dqCheck ? h("pre", { style: { ...styles.mono, whiteSpace: "pre-wrap", maxHeight: 180, overflow: "auto", marginTop: 8 } }, JSON.stringify(dqCheck, null, 1)) : null,
           h("div", { style: styles.hint }, "浏览器要先把「抖音 → 启用」打开；截图/自检会显示在上面。")),
-        h(Card, { title: "B站 · 登录 / 控制" },
+        h(Card, { fold: true, title: "B站 · 登录 / 控制" },
           h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" } },
             h("button", { type: "button", style: styles.btn(true), disabled: busy, onClick: async () => { const r = await act("/bili/qr/start", {}, "", true); if (r && r.ok && r.svg) { setBiliQr(r.svg); setBiliPoll(null); notify(`二维码已生成，${r.expiresInSec || 120} 秒内有效`); } else notify(`生成二维码失败：${(r && r.error) || ""}`); } }, "扫码登录"),
             h("button", { type: "button", style: styles.btn(false), disabled: busy, onClick: async () => { const r = await act("/bili/qr/poll", {}, "", true); if (r && r.ok) { setBiliPoll(r); notify(`扫码状态：${r.status}${r.message ? ` · ${r.message}` : ""}`); } else notify(`查询失败：${(r && r.error) || ""}`); } }, "刷新扫码状态"),
@@ -827,7 +837,7 @@ window.__ModuleLoader__.load({
             h(Row, { label: "今日剩余" }, h("span", null, `${v.ttsLeft ?? "?"} 次`)),
             h("div", { style: { marginTop: 8, textAlign: "right" } },
               h("button", { type: "button", style: styles.btn(true), disabled: busy, onClick: saveTts }, "保存语音"))),
-          h(Card, { title: "语音服务怎么连（新手引导）" },
+          h(Card, { fold: true, title: "语音服务怎么连（新手引导）" },
             h("div", { style: { ...styles.hint, lineHeight: 1.9 } },
               h("div", { style: { fontWeight: 600, marginBottom: 2 } }, "① 本机语音桥（最省事，不需要登录）"),
               h("div", null, "装了 fish-tts-shim 并在运行（8766）：接口地址填 http://127.0.0.1:8766/v1，Access Token 填 local-shim，音色用桥里复刻好的 S_xxx。"),
@@ -851,7 +861,7 @@ window.__ModuleLoader__.load({
                 else notify(`试听失败：${(r && r.error) || "没有音频"}`);
               } }, "生成并播放")),
             h("div", { style: styles.hint }, "单次最多 60 字；会消耗一次每日语音额度。")),
-          h(Card, { title: "听语音（STT）/ 收到的语音" },
+          h(Card, { fold: true, title: "听语音（STT）/ 收到的语音" },
             h(Row, { label: "保存收到的" }, h(Switch, { checked: voice.saveIncoming === true, onChange: (x) => postJson(`${FISH}/voice/config`, { saveIncoming: x }).then((r) => { notify(r && r.ok ? "已保存" : "保存失败"); void load(); }) })),
             h(Row, { label: "STT 模型" }, h(Text, { value: sttModel, onChange: setSttModel, placeholder: voice.sttModel || "FunAudioLLM/SenseVoiceSmall" })),
             h(Row, { label: "STT 端点" }, h(Text, { value: sttBase, onChange: setSttBase, placeholder: "留空 = 跟 TTS 同一个端点" })),
@@ -889,7 +899,7 @@ window.__ModuleLoader__.load({
         const biliPatch = (browse) => saveChannel("bili", { enabled: bili.enabled === true, browse }, "B站浏览");
         const dyPatch = (browse) => saveChannel("douyin", { browse }, "抖音浏览");
         return h("div", { style: styles.grid },
-          h(Card, { title: "B站 · 刷视频 / 互动" },
+          h(Card, { fold: true, title: "B站 · 刷视频 / 互动" },
             h(Row, { label: "自动刷视频" }, h(Switch, { checked: biliBrowse.enabled === true, onChange: (v) => biliPatch({ enabled: v }) })),
             h(Row, { label: "每天条数" }, h(Num, { value: biliBrowse.perDay ?? 3, min: 0, max: 12, onChange: (v) => biliPatch({ perDay: v }) })),
             h(Row, { label: "每次看几个" }, h(Num, { value: biliBrowse.videosPerSession ?? 3, min: 1, max: 6, onChange: (v) => biliPatch({ videosPerSession: v }) })),
@@ -904,7 +914,7 @@ window.__ModuleLoader__.load({
               h(Row, { label: "每天动态" }, h(Num, { value: biliPost.perDay ?? 1, min: 0, max: 5, onChange: (v) => postJson(`${FISH}/channels/bili-config`, { post: { perDay: v } }).then(load) })),
               h(Row, { label: "回评论" }, h(Switch, { checked: biliComments.enabled === true, onChange: (v) => postJson(`${FISH}/channels/bili-config`, { comments: { enabled: v } }).then((r) => { notify(r && r.ok ? "已保存" : `保存失败：${(r && r.error) || ""}`); void load(); }) })),
               h(Row, { label: "每小时评论" }, h(Num, { value: biliComments.perHour ?? 6, min: 0, max: 20, onChange: (v) => postJson(`${FISH}/channels/bili-config`, { comments: { perHour: v } }).then(load) })))),
-          h(Card, { title: "抖音 · 刷视频 / 互动" },
+          h(Card, { fold: true, title: "抖音 · 刷视频 / 互动" },
             h(Row, { label: "窗口模式" }, h(Select, { value: douyin.host?.window || douyin.window || "background", options: [["background", "后台（挪出屏幕）"], ["visible", "可见"]], onChange: (v) => saveChannel("douyin", { window: v }, "抖音窗口") })),
             h(Row, { label: "自动刷视频" }, h(Switch, { checked: dyBrowse.enabled === true, onChange: (v) => dyPatch({ enabled: v }) })),
             h(Row, { label: "每天条数" }, h(Num, { value: dyBrowse.perDay ?? 3, min: 0, max: 12, onChange: (v) => dyPatch({ perDay: v }) })),
@@ -920,7 +930,7 @@ window.__ModuleLoader__.load({
               h(Row, { label: "回评论" }, h(Switch, { checked: dyComments.enabled === true, onChange: (v) => postJson(`${FISH}/channels/douyin-config`, { comments: { enabled: v } }).then((r) => { notify(r && r.ok ? "已保存" : `保存失败：${(r && r.error) || ""}`); void load(); }) })),
               h(Row, { label: "每小时评论" }, h(Num, { value: dyComments.perHour ?? 4, min: 0, max: 20, onChange: (v) => postJson(`${FISH}/channels/douyin-config`, { comments: { perHour: v } }).then(load) })),
               h(Row, { label: "带 emoji" }, h(Switch, { checked: dyComments.emoji === true, onChange: (v) => postJson(`${FISH}/channels/douyin-config`, { comments: { emoji: v } }).then(load) })))),
-          h(Card, { title: "最近看过（只读）" },
+          h(Card, { fold: true, title: "最近看过（只读）" },
             h("div", { style: { fontSize: 12, opacity: 0.7 } }, `B站 ${(bili.recent || []).length} 条 · 抖音 ${(douyin.recent || []).length} 条`),
             h("div", { style: { maxHeight: 240, overflow: "auto", marginTop: 6 } },
               (bili.recent || []).slice(0, 6).map((r, i) => h("div", { key: `b${i}`, style: { padding: "3px 0", borderTop: "1px solid rgba(128,128,128,0.1)", fontSize: 12 } },
@@ -929,7 +939,7 @@ window.__ModuleLoader__.load({
               (douyin.recent || []).slice(0, 6).map((r, i) => h("div", { key: `d${i}`, style: { padding: "3px 0", borderTop: "1px solid rgba(128,128,128,0.1)", fontSize: 12 } },
                 h("div", null, `[抖音] ${r.title || ""}${r.author ? ` · ${r.author}` : ""}${r.liked ? " ❤" : ""}${r.skipped ? "（跳过）" : ""}`),
                 r.impression ? h("div", { style: { opacity: 0.65 } }, String(r.impression).slice(0, 90)) : null)))),
-          h(Card, { title: "她主动来找你（主动开口）" },
+          h(Card, { fold: true, title: "她主动来找你（主动开口）" },
             h(Row, { label: "启用" }, h(Switch, { checked: proactive.enabled !== false, onChange: (v) => postJson(`${FISH}/life/proactive-config`, { enabled: v }).then(() => load()) })),
             h(Row, { label: "每天最多" }, h(Num, { value: proactive.dailyMaxCount ?? 20, min: 0, max: 50, onChange: (v) => postJson(`${FISH}/life/proactive-config`, { dailyMaxCount: v }).then(() => load()) })),
             h(Row, { label: "睡觉时段" }, h("span", { style: { display: "flex", gap: 8, alignItems: "center" } },
@@ -944,7 +954,7 @@ window.__ModuleLoader__.load({
               h(Select, { value: (proactive.targets?.channelPriority || ["douyin", "qq"])[1] ?? "qq", options: [["douyin", "抖音私信"], ["qq", "QQ 私聊"], ["bili", "B站私信"]], onChange: (v) => saveChannelPriority([((proactive.targets?.channelPriority || ["douyin", "qq"])[0] ?? "douyin"), v]) }))),
             h("div", { style: styles.hint }, "刷到想分享的视频会按这个顺序发：抖音优先 → 原生视频卡片（点开就播）；抖音不可用再回 QQ 发链接。卡片需要在「通道与行为 → 抖音」里打开「发原生视频卡片」。"),
             h("div", { style: styles.hint }, `睡觉时段（默认 23:00 ~ 08:00）内她静默不发消息；平时主人安静 ${proactive.idleTriggerRealMinutes ?? 40} 分钟后，她每隔约 ${proactive.minGapMinutes ?? 40} 分钟可能主动来找你聊，每天最多 ${proactive.dailyMaxCount ?? 20} 条。`)),
-          h(Card, { title: "回复行为 / 主动性" },
+          h(Card, { fold: true, title: "回复行为 / 主动性" },
             h(Row, { label: "心情影响语气" }, h(Switch, { checked: behaviorS?.config?.moodAffects !== false, onChange: (v) => postJson(`${FISH}/behavior/config`, { moodAffects: v }).then((r) => { notify(r && r.ok ? "已保存" : "保存失败"); void load(); }) })),
             h(Row, { label: "长句拆条" }, h(Switch, { checked: behaviorS?.config?.outFilter?.enabled !== false, onChange: (v) => postJson(`${FISH}/behavior/config`, { outFilter: { enabled: v } }).then((r) => { notify(r && r.ok ? "已保存" : "保存失败"); void load(); }) })),
             h(Row, { label: "合并转发长文" }, h(Switch, { checked: behaviorS?.config?.forward?.enabled !== false, onChange: (v) => postJson(`${FISH}/behavior/config`, { forward: { enabled: v } }).then((r) => { notify(r && r.ok ? "已保存" : "保存失败"); void load(); }) })),
@@ -1156,7 +1166,7 @@ window.__ModuleLoader__.load({
             h("div", { style: styles.hint }, "摘要每轮都会带进她的上下文；模型自动生成，也可以手动改（改过的版本不会被自动刷新覆盖，点「重新生成」才会换掉）。"),
             h("div", { style: { marginTop: 8, textAlign: "right" } },
               h("button", { type: "button", style: styles.btn(true), disabled: memBusy, onClick: () => refreshAllSummaries() }, "重新生成全部"))),
-          h(Card, { title: "本地完整保存（Markdown）" },
+          h(Card, { fold: true, title: "本地完整保存（Markdown）" },
             h("div", { style: styles.hint }, `导出目录：${(memExports && memExports.dir) || "~/.dsh/fish-soul/exports"}`),
             h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", marginTop: 8 } },
               h("button", { type: "button", style: styles.btn(false), disabled: memBusy, onClick: () => previewMarkdown() }, memMdPreview ? "收起预览" : "预览 Markdown"),
@@ -1176,7 +1186,7 @@ window.__ModuleLoader__.load({
               h(Text, { value: memImportText, onChange: setMemImportText, placeholder: "粘贴要导入的 Markdown（本插件导出的格式）", style: { flex: "1 1 auto" } }),
               h("button", { type: "button", style: styles.btn(false), disabled: memBusy, onClick: () => doImportMarkdown() }, "导入")),
             h("div", { style: styles.hint }, "导出后打开 ~/.dsh/fish-soul/exports/ 里的 .md 文件就能看；导入按「## 人名」分组还原，重复内容自动跳过。")),
-          h(Card, { title: "新增一条记忆" },
+          h(Card, { fold: true, title: "新增一条记忆" },
             h(Row, { label: "内容" }, h(Text, { value: addContent, onChange: setAddContent, placeholder: "她该记住的事（≤500 字）" })),
             h(Row, { label: "类型" }, h(Select, { value: addKind, options: [["fact", "事实"], ["event", "事件"], ["feeling", "感受"], ["episode", "聊过的事"]], onChange: setAddKind })),
             h(Row, { label: "归属" }, h(Select, { value: addOwner, options: [["user:master", "主人"], ...(memData?.persons || []).filter((p) => p.ownerId !== "user:master").map((p) => [p.ownerId, p.displayName])], onChange: setAddOwner })),
@@ -1199,12 +1209,12 @@ window.__ModuleLoader__.load({
                 h("div", { style: { display: "flex", gap: 6, marginTop: 4 } },
                   h("button", { type: "button", style: styles.btn(false), disabled: memBusy, onClick: () => editMemory(m) }, "编辑"),
                   h("button", { type: "button", style: styles.btn(false), disabled: memBusy, onClick: () => lockMemory(m) }, m.importanceLocked ? "解锁重要度" : "锁重要度")))))),
-        outdatedS && (outdatedS.total || 0) > 0 ? h(Card, { title: `失效 / 被改的记忆（${outdatedS.total}）` },
+        outdatedS && (outdatedS.total || 0) > 0 ? h(Card, { fold: true, title: `失效 / 被改的记忆（${outdatedS.total}）` },
           h("div", { style: { maxHeight: 180, overflow: "auto" } },
             (outdatedS.items || []).map((m) => h("div", { key: m.id, style: { display: "flex", gap: 8, alignItems: "center", padding: "3px 0", borderTop: "1px solid rgba(128,128,128,0.1)" } },
               h("span", { style: { flex: "1 1 auto", fontSize: 12 } }, `#${m.id} · ${m.status || ""} · ${String(m.content || "").slice(0, 80)}`),
               h("button", { type: "button", style: styles.btn(false), disabled: busy, onClick: () => restoreMemory(m.id) }, "恢复"))))) : null,
-        h(Card, { title: "按筛选批量操作" },
+        h(Card, { fold: true, title: "按筛选批量操作" },
           h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } },
             h(Select, { value: bulkAction, options: [["importance", "改重要度"], ["emotion", "改情绪"], ["kind", "改类型"], ["visibility", "改可见性"], ["forget", "删除"], ["restore", "恢复"]], onChange: setBulkAction }),
             bulkAction === "kind" ? h(Select, { value: bulkValue, options: [["fact", "事实"], ["event", "事件"], ["feeling", "感受"], ["episode", "聊过的事"]], onChange: setBulkValue })
@@ -1215,7 +1225,7 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", style: styles.btn(true), disabled: memBusy, onClick: () => runBulk(false) }, "应用")),
           bulkResult ? h("div", { style: { ...styles.mono, fontSize: 12, marginTop: 6 } },
             bulkResult.error ? `❌ ${bulkResult.error}` : `匹配 ${bulkResult.matched} 条，改动 ${bulkResult.changed} 条${bulkResult.dryRun ? "（预览）" : ""}`) : null),
-        h(Card, { title: "记忆体检" },
+        h(Card, { fold: true, title: "记忆体检" },
           h("div", { style: styles.hint }, "检查重复 / 近似重复 / 过时记忆。整理只归档不删除，可在「已失效」里恢复。"),
           h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", marginTop: 8 } },
             h("button", { type: "button", style: styles.btn(false), disabled: memBusy, onClick: () => runAudit() }, memAudit ? "重新检查" : "检查"),
@@ -1230,7 +1240,7 @@ window.__ModuleLoader__.load({
                 ((memAudit.items && memAudit.items.stale) || []).slice(0, 5).map((g) => h("div", { key: `s${g.id}`, style: { opacity: 0.8, fontSize: 12, padding: "2px 0" } }, `[过时] ${g.name}：${g.preview}（${g.ageDays} 天没想起）`)),
                 ((memAudit.items && memAudit.items.orphan) || []).slice(0, 5).map((g) => h("div", { key: `o${g.id}`, style: { opacity: 0.8, fontSize: 12, padding: "2px 0" } }, `[找不到主人] ${g.ownerId}：${g.preview}`)))
             : null),
-                h(Card, { title: "记忆自动化" },
+                h(Card, { fold: true, title: "记忆自动化" },
           h(Row, { label: "自动整理" }, h(Switch, { checked: memStateS?.autoExtract !== false, onChange: (v) => postJson(`${FISH}/memory/config`, { autoExtract: v }).then((r) => { notify(r && r.ok ? "已保存" : "保存失败"); void load(); }) })),
           h(Row, { label: "空闲分钟" }, h(Num, { value: memStateS?.idleMinutes ?? 10, min: 1, max: 240, onChange: (v) => postJson(`${FISH}/memory/config`, { idleMinutes: v }).then(load) })),
           h(Row, { label: "每次最多行" }, h(Num, { value: memStateS?.maxLines ?? 40, min: 10, max: 80, onChange: (v) => postJson(`${FISH}/memory/config`, { maxLines: v }).then(load) })),
@@ -1261,7 +1271,7 @@ window.__ModuleLoader__.load({
             h(Row, { label: "世界书条目" }, h("span", null, `${cur.loreCount ?? 0} 条`)),
             h("div", { style: { display: "flex", gap: 8, marginTop: 10, justifyContent: "flex-end" } },
               h("button", { type: "button", style: styles.btn(false), disabled: busy, onClick: () => doPersona("/persona/undo", {}, "已撤销到上一个人格") }, "撤销上一次更换"))),
-          h(Card, { title: "换模板 / 成长" },
+          h(Card, { fold: true, title: "换模板 / 成长" },
             h(Row, { label: "模板" }, h(Select, {
               value: "",
               options: [["", "选一个模板…"], ...templates.map((t) => [t.id, `${t.title}${t.tagline ? ` · ${t.tagline}` : ""}`])],
@@ -1278,7 +1288,7 @@ window.__ModuleLoader__.load({
             })),
             h(Row, { label: "成长记录" }, h("span", null, `${(growth.items || []).length} 条`)),
             h("div", { style: styles.hint }, "模板来自插件内置；更细的人格编辑可导入自己的角色卡。")),
-          h(Card, { title: "导入角色卡" },
+          h(Card, { fold: true, title: "导入角色卡" },
             h(Area, { value: cardText, placeholder: "粘贴角色卡 JSON（chara_card_v2 / V2 卡）", onChange: (e) => setCardText(e.target.value),
               style: { ...styles.input, width: "100%", minHeight: 110, boxSizing: "border-box", fontFamily: "inherit" } }),
             h("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8, flexWrap: "wrap" } },
@@ -1310,7 +1320,7 @@ window.__ModuleLoader__.load({
           void load();
         });
         return h("div", { style: styles.grid },
-          h(Card, { title: "按功能选模型" },
+          h(Card, { fold: true, title: "按功能选模型" },
             features.map((f) => {
               const val = f.selection ? `${f.selection.provider}|${f.selection.model}` : "";
               const cur = f.resolved ? `${f.resolved.provider}/${f.resolved.model}` : "—";
@@ -1334,7 +1344,7 @@ window.__ModuleLoader__.load({
             h(Row, { label: "单价配置" }, h("span", { style: styles.mono, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, JSON.stringify(models?.prices || {}).slice(0, 120))),
             h(Row, { label: "最近错误" }, h("span", null, models?.lastError || "无")),
             h("div", { style: styles.hint }, "单价、详细花费在鱼自带「模型 → 用量与价格」里填；这里直接切每个功能用的模型。")),
-          h(Card, { title: "按聊天选模型" },
+          h(Card, { fold: true, title: "按聊天选模型" },
             host.fish && Object.prototype.hasOwnProperty.call(host.fish, "chatModels") ? h("div", null,
               h(Row, { label: "私聊默认" }, h(Select, { value: selVal(chatModels?.private), options, onChange: (v) => saveChatModels({ private: v === "" ? null : parseSel(v) }) })),
               h(Row, { label: "群聊默认" }, h(Select, { value: selVal(chatModels?.group), options, onChange: (v) => saveChatModels({ group: v === "" ? null : parseSel(v) }) })),
@@ -1361,7 +1371,7 @@ window.__ModuleLoader__.load({
           return r;
         };
         return h("div", { style: styles.grid },
-          h(Card, { title: "表情包" },
+          h(Card, { fold: true, title: "表情包" },
             h(Row, { label: "自动收藏" }, h(Switch, { checked: cfg.collect === true, onChange: (v) => postJson(`${FISH}/stickers/config`, { collect: v }).then(load) })),
             h(Row, { label: "每天上限" }, h(Num, { value: cfg.perDay ?? 10, min: 0, max: 100, onChange: (v) => postJson(`${FISH}/stickers/config`, { perDay: v }).then(load) })),
             h(Row, { label: "已收藏" }, h("span", null, `${items.length} 个`)),
@@ -1401,7 +1411,7 @@ window.__ModuleLoader__.load({
                 void load();
               },
             }))),
-          h(Card, { title: "群里的说法（黑话）" },
+          h(Card, { fold: true, title: "群里的说法（黑话）" },
             h(Row, { label: "启用" }, h(Switch, { checked: slangS?.config?.enabled !== false, onChange: (v) => postJson(`${FISH}/slang/config`, { enabled: v }).then(load) })),
             h(Row, { label: "表达习惯" }, h(Switch, { checked: slangS?.config?.expressions !== false, onChange: (v) => postJson(`${FISH}/slang/config`, { expressions: v }).then(load) })),
             h(Row, { label: "私聊也学" }, h(Switch, { checked: slangS?.config?.privateChats !== false, onChange: (v) => postJson(`${FISH}/slang/config`, { privateChats: v }).then(load) })),
@@ -1451,7 +1461,7 @@ window.__ModuleLoader__.load({
                 if (r && r.ok !== false) { setDiagItems(r.items || []); notify("自检完成"); }
                 else notify(`自检失败：${(r && r.error) || ""}`);
               } }, "重新自检"))),
-          h(Card, { title: "运行日志" },
+          h(Card, { fold: true, title: "运行日志" },
             h(Row, { label: "条数" }, h("span", null, `${entries.length} 条`)),
             h("div", { style: { maxHeight: 260, overflow: "auto", marginTop: 6 } },
               entries.slice(0, 60).map((e, i) => h("div", { key: i, style: { padding: "3px 0", borderTop: "1px solid rgba(128,128,128,0.1)" } },
@@ -1483,7 +1493,7 @@ window.__ModuleLoader__.load({
                   notify(r && r.ok ? "更新已开始/完成" : `更新失败：${(r && r.error) || ""}`);
                   void load();
                 } }, "一键更新") : null)),
-          h(Card, { title: "备份 / 恢复" },
+          h(Card, { fold: true, title: "备份 / 恢复" },
             h(Row, { label: "自动备份" }, h(Switch, { checked: bk.auto !== false, onChange: async (v) => {
               const r = await postJson(`${FISH}/backup/config`, { auto: v, keep: bk.keep ?? 7 });
               notify(r && r.ok ? "已保存" : "保存失败");
@@ -1614,7 +1624,7 @@ window.__ModuleLoader__.load({
               h(Row, { label: "互动次数" }, h("span", null, `${p.interactionCount ?? 0} 次`)),
               h(Row, { label: "最近见到" }, h("span", null, p.lastSeenAt ? fmtTime(p.lastSeenAt) : "—")),
               h(Row, { label: "阶段锁定" }, h("span", null, p.stageLocked ? "已锁定（手动）" : "自动"))) : null),
-          h(Card, { title: "改称呼 / 关系" },
+          h(Card, { fold: true, title: "改称呼 / 关系" },
             p ? h("div", null,
               h(Row, { label: "称呼" }, h(Text, { value: personName, onChange: setPersonName, placeholder: "怎么称呼 TA" })),
               h("div", { style: { textAlign: "right", marginTop: 8 } },
@@ -1658,7 +1668,7 @@ window.__ModuleLoader__.load({
         const cfg = retrievalS?.config || {};
         const cov = retrievalS?.coverage || {};
         return h("div", { style: styles.grid },
-          h(Card, { title: "向量检索" },
+          h(Card, { fold: true, title: "向量检索" },
             h(Row, { label: "启用" }, h(Switch, { checked: cfg.enabled !== false, onChange: (v) => postJson(`${FISH}/retrieval/config`, { enabled: v }).then((r) => { notify(r && r.ok ? "已保存" : "保存失败"); void load(); }) })),
             h(Row, { label: "端点" }, h(Text, { value: retBase ?? "", onChange: setRetBase, placeholder: "https://…/v1" })),
             h(Row, { label: "模型" }, h(Text, { value: retModel ?? "", onChange: setRetModel, placeholder: "embedding 模型名" })),
@@ -1703,7 +1713,7 @@ window.__ModuleLoader__.load({
         const ob = onboardingS || {};
         const steps = ob.steps || [];
         return h("div", { style: styles.grid },
-          h(Card, { title: "记忆整理" },
+          h(Card, { fold: true, title: "记忆整理" },
             h(Row, { label: "整理记忆" }, h("button", { type: "button", style: styles.btn(true), disabled: busy, onClick: async () => {
               setBusy(true);
               const r = await postJson(`${FISH}/memory/digest-now`, {});
@@ -1720,7 +1730,7 @@ window.__ModuleLoader__.load({
                 notify(r && r.ok ? "已开始写周记" : `失败：${(r && r.error) || ""}`);
                 void load();
               } }, "现在写一篇周记"))),
-          h(Card, { title: "日记" },
+          h(Card, { fold: true, title: "日记" },
             h(Row, { label: "现在写" }, h("button", { type: "button", style: styles.btn(true), disabled: busy, onClick: async () => {
               setBusy(true);
               const r = await postJson(`${FISH}/diary/write-now`, {});
@@ -1761,12 +1771,12 @@ window.__ModuleLoader__.load({
         const books = worldS?.books || [];
         const worldCfgAct = (body) => postJson(`${FISH}/worldinfo/config`, body).then((r) => { notify(r && r.ok ? "已保存" : "保存失败"); void load(); });
         return h("div", { style: styles.grid },
-          h(Card, { title: "命中规则" },
+          h(Card, { fold: true, title: "命中规则" },
             h(Row, { label: "人格卡条目" }, h("span", null, `${worldS?.cardEntries ?? 0} 条`)),
             h(Row, { label: "扫描深度" }, h(Num, { value: cfg.scanDepth ?? 4, min: 1, max: 20, onChange: (v) => worldCfgAct({ scanDepth: v }) })),
             h(Row, { label: "预算字数" }, h(Num, { value: cfg.budgetChars ?? 1200, min: 100, max: 8000, onChange: (v) => worldCfgAct({ budgetChars: v }) })),
             h(Row, { label: "最多命中" }, h(Num, { value: cfg.maxEntries ?? 6, min: 1, max: 50, onChange: (v) => worldCfgAct({ maxEntries: v }) }))),
-          h(Card, { title: `外部世界书（${books.length} 本）` },
+          h(Card, { fold: true, title: `外部世界书（${books.length} 本）` },
             books.length === 0 ? h("div", { style: { opacity: 0.6, padding: 6 } }, "还没有导入世界书")
               : h("div", { style: { maxHeight: 220, overflow: "auto" } }, books.map((b) => h("div", { key: b.id, style: { display: "flex", gap: 8, alignItems: "center", padding: "4px 0", borderTop: "1px solid rgba(128,128,128,0.12)" } },
                 h("span", { style: { flex: "1 1 auto" } }, `${b.name}（${(b.entries || []).length} 条）${b.enabled ? "" : " · 已关"}`),
@@ -1891,7 +1901,7 @@ window.__ModuleLoader__.load({
                 h("span", { style: { opacity: 0.55 } }, `${fmtTime(m.at)} ${m.who || ""}${m.self ? "（自己）" : ""}：`),
                 h("span", null, String(m.content || "").slice(0, 200))))) : null,
             h("div", { style: styles.hint }, "聊天存档用于让她「记得以前聊过什么」的原文检索；可查看原文或按会话清理。")),
-          h(Card, { title: "存档内容搜索（只读）" },
+          h(Card, { fold: true, title: "存档内容搜索（只读）" },
             h("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
               h(Text, { value: storQ, onChange: setStorQ, placeholder: "在记忆/存档里搜内容…", style: { flex: "1 1 auto" } }),
               h("button", { type: "button", style: styles.btn(true), disabled: busy || storQ.trim() === "", onClick: async () => {
@@ -1907,7 +1917,7 @@ window.__ModuleLoader__.load({
                   h("div", { style: { opacity: 0.55 } }, `#${m.id} · ${m.ownerId || ""} · ${m.kind || ""} · ${m.visibility || ""} · ${fmtTime(m.createdAt)}`),
                   h("div", null, String(m.content || "").slice(0, 160))))) : null,
             h("div", { style: styles.hint }, "在记忆库里按关键词搜（只读，不会改任何东西）。")),
-          h(Card, { title: "导入旧聊天（让她认识老朋友）" },
+          h(Card, { fold: true, title: "导入旧聊天（让她认识老朋友）" },
             h(Area, { value: importText, placeholder: "粘贴 QQ 导出的聊天记录 txt / SillyTavern jsonl / 消息 JSON；也可以选文件", onChange: (e) => setImportText(e.target.value),
               style: { ...styles.input, width: "100%", minHeight: 90, boxSizing: "border-box", fontFamily: "inherit" } }),
             h("div", { style: { display: "flex", gap: 8, alignItems: "center", marginTop: 6, flexWrap: "wrap" } },
@@ -2073,7 +2083,7 @@ window.__ModuleLoader__.load({
         const boundCount = (x) => chips(x).filter((c) => c.ok).length;
         const others = people.filter((x) => x.canonicalId !== "master");
         return h("div", { style: styles.grid },
-          h(Card, { title: "主人 · 三边联系" },
+          h(Card, { fold: true, title: "主人 · 三边联系" },
             h(Row, { label: "状态" }, h("span", null, master
               ? `${boundCount(master)}/3 个平台已联系 · 共 ${master.memoryCount ?? 0} 条记忆 · 关系 ${master.relationStage || "—"}`
               : "正在读取…")),
@@ -2084,7 +2094,7 @@ window.__ModuleLoader__.load({
             h("div", { style: { textAlign: "right", marginTop: 8 } },
               h("button", { type: "button", style: styles.btn(true), disabled: contactBusy, onClick: saveContactIds }, "保存联系")),
             contactMsg ? h("div", { style: styles.hint }, contactMsg) : h("div", { style: styles.hint }, "这三个值就是「你在三个平台上是同一个人」的锚点；保存后她会把三边都记成 master。")),
-          h(Card, { title: `其他人 · 三边联系（${others.length} 人）` },
+          h(Card, { fold: true, title: `其他人 · 三边联系（${others.length} 人）` },
             others.length === 0
               ? h("div", { style: { opacity: 0.65, padding: 6, fontSize: 12 } }, "还没有其他人：等朋友在 QQ / B站 / 抖音 给她发过消息后，这里会出现他们，然后就能把三边联系成同一个人。")
               : h("div", null, others.map((x) => {
@@ -2101,7 +2111,7 @@ window.__ModuleLoader__.load({
                   h("div", { style: { textAlign: "right" } },
                     h("button", { type: "button", style: styles.btn(true), disabled: contactBusy, onClick: () => savePersonLink(x) }, "保存联系")));
               }))),
-          h(Card, { title: "B站 ↔ QQ 自动对应表（可选）" },
+          h(Card, { fold: true, title: "B站 ↔ QQ 自动对应表（可选）" },
             h("div", { style: styles.hint }, "一行一条：B站UID=QQ号。适合「人还没在 QQ 出现过」时先建好对应；已有的人直接在上面填更快。"),
             h(Area, {
               value: contactLinks,
@@ -2111,7 +2121,7 @@ window.__ModuleLoader__.load({
             }),
             h("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 } },
               h("button", { type: "button", style: styles.btn(true), disabled: contactBusy, onClick: saveContactLinks }, "保存对应表"))),
-          h(Card, { title: "「联系」是怎么认人的" },
+          h(Card, { fold: true, title: "「联系」是怎么认人的" },
             h("div", { style: { fontSize: 12, lineHeight: 1.7 } },
               "· 主人：以 QQ 号为主键，加上抖音身份（douyin:<uid>）和 B站 UID —— 三个都在配置里，就是同一个人（master）。",
               h("br"),
@@ -2192,7 +2202,7 @@ window.__ModuleLoader__.load({
                           : null,
                         h("button", { type: "button", style: styles.btn(true), disabled: updateBusy, onClick: runUpdateCheck }, updateBusy ? "检查中…" : "检查更新")),
                       h("div", { style: styles.hint }, "版本号来自插件 package.json；更新来自 GitHub Releases（检查结果缓存 10 分钟）。")),
-          h(Card, { title: "更新日志" },
+          h(Card, { fold: true, title: "更新日志" },
             Array.isArray(host?.changelog) && host.changelog.length > 0
               ? h("div", null,
                   (changelogOpen ? host.changelog : host.changelog.slice(0, 3)).map((entry, idx) => h("div", { key: idx, style: { padding: "7px 0", borderTop: "1px solid rgba(0,0,0,0.05)" } },
@@ -2203,7 +2213,7 @@ window.__ModuleLoader__.load({
                         h("button", { type: "button", style: styles.btn(false), onClick: () => setChangelogOpen((v) => !v) }, changelogOpen ? "收起" : `展开全部（共 ${host.changelog.length} 条）`))
                     : null)
               : h("div", { style: styles.hint }, "暂无更新日志")),
-          h(Card, { title: "SurfCore 归档" },
+          h(Card, { fold: true, title: "SurfCore 归档" },
             h(Row, { label: "记忆卡" }, h("span", null, sc.archive ? `${sc.archive.cardRecords} 条（QQ ${sc.archive.cardByScope?.qq ?? 0} / B站 ${sc.archive.cardByScope?.bili ?? 0}）` : "—")),
             h(Row, { label: "B站记忆库" }, h("span", null, sc.archive ? `${sc.archive.biliMemoryEntries} 条` : "—")),
             h(Row, { label: "观看历史" }, h("span", null, sc.archive ? `${sc.archive.watchCount} 条` : "—")),
@@ -2213,7 +2223,7 @@ window.__ModuleLoader__.load({
             h("div", { style: { display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", justifyContent: "flex-end" } },
               h("button", { type: "button", style: styles.btn(false), disabled: busy, onClick: () => doService("open-surfcore-data", "打开数据目录") }, "打开数据目录"),
               h("button", { type: "button", style: styles.btn(false), disabled: busy, onClick: () => doService("open-logs", "打开 SnowLuma 目录") }, "打开 SnowLuma 目录"))),
-          h(Card, { title: "SurfCore → 鱼 记忆迁移" },
+          h(Card, { fold: true, title: "SurfCore → 鱼 记忆迁移" },
             h("div", { style: styles.hint }, "把 SurfCore 的记忆卡 / B站记忆 / 日记 / 观看历史再导入鱼（重复的会自动跳过）。"),
             h("div", { style: { display: "flex", gap: 8, marginTop: 10, justifyContent: "flex-end" } },
               h("button", { type: "button", style: styles.btn(false), disabled: busy, onClick: async () => {
