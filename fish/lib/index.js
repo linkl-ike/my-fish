@@ -1260,7 +1260,7 @@ async function startup(ctx, config, { log, gate }) {
 		db, clock, embedder, embeddingCfg, worker, life, getConfig, saveConfig, log, gateway, channel, bili, biliClient, browser, biliSocial, douyinSocial,
 		douyin, douyinHost, douyinBrowser, backup, historyImporter, updater, worldBooks,
 		llmRouter, voice, stickers, slang, persona, reloadPersona, webConfig, hasWebTools, webUsedToday, hostWebAvailable, hostWebState, runWebSearch,
-		journal, digester, diary, weekly, storage, chatArchive, diag, emotion, memoryDigest,
+		journal, digester, diary, weekly, storage, chatArchive, diag, emotion, memoryDigest, trends,
 		debugRecall: (o) => debugRecall({ db, clock, embedder, embeddingCfg: embeddingCfg(), config: retrievalCfg(), ...o })
 	});
 

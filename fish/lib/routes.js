@@ -7,7 +7,7 @@
  * 聊天记录导入在 routes-soul.js；v0.7 的模型 / 用量 / 语音 / 表情包 / 群里的说法 / 首次引导在 routes-v07.js（UI 文档契约 21~31）。
  */
 import { readFileSync, existsSync } from 'node:fs';
-import { readVecMeta, writeVecMeta, listChatSessions } from './db.js';
+import { readVecMeta, writeVecMeta, listChatSessions, getKv } from './db.js';
 import { douyinState, handleDouyinRoute } from './routes-douyin.js';
 import { douyinSessionHealth } from './douyin-http.js';
 import { describeHealth } from './session-health.js';
@@ -106,7 +106,7 @@ export function maskKey(key) {
  * @param {import('./douyin-browse.js').DouyinBrowser} [deps.douyinBrowser]
  */
 export function registerRoutes(ctx, deps) {
-	const { db, clock, embedder, worker, life, getConfig, saveConfig, log, gateway, channel, bili, biliClient, browser, biliSocial } = deps;
+	const { db, clock, embedder, worker, life, getConfig, saveConfig, log, gateway, channel, bili, biliClient, browser, biliSocial, trends } = deps;
 	const logger = log ?? (() => {});
 	/** 进行中的 B站扫码（密钥只留在服务端） */
 	let qr = null;
@@ -340,6 +340,45 @@ export function registerRoutes(ctx, deps) {
 				// ── 契约 5：自走层状态 ──
 				if (method === 'GET' && path === '/life/state') {
 					return send(200, { ok: true, ...life.stateSnapshot() });
+				}
+
+				// ── 热梗库：面板可视化（状态 / 开关 / 立即刷新）──
+				if (method === 'GET' && path === '/trends/state') {
+					const cur = trends?.get?.() ?? null;
+					return send(200, {
+						ok: true,
+						enabled: trends?.enabled?.() !== false,
+						refreshHours: trends?.cfg?.().refreshHours ?? 6,
+						at: cur?.at ?? null,
+						items: cur?.items ?? [],
+						browsed: getKv(db, 'trends.browsed', []) ?? [],
+						lastTry: Number(getKv(db, 'trends.lastTry', 0)) || 0,
+					});
+				}
+				if (method === 'POST' && path === '/trends/config') {
+					if (!sameOrigin(req)) return send(403, { ok: false, error: 'forbidden' });
+					const body = JSON.parse(await readBody(req, logger) || '{}');
+					const prev = getConfig()?.trends ?? {};
+					const next = {
+						...prev,
+						...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
+						...(body.refreshHours !== undefined
+							? { refreshHours: Math.min(24, Math.max(1, Math.floor(Number(body.refreshHours) || 6))) }
+							: {}),
+					};
+					saveConfig({ trends: next });
+					return send(200, { ok: true, enabled: next.enabled !== false, refreshHours: next.refreshHours ?? 6 });
+				}
+				if (method === 'POST' && path === '/trends/refresh') {
+					if (!sameOrigin(req)) return send(403, { ok: false, error: 'forbidden' });
+					if (!trends) return send(200, { ok: false, error: '热梗模块没加载' });
+					try {
+						const ok = await trends.refresh();
+						const cur = trends.get?.() ?? null;
+						return send(200, { ok, items: cur?.items ?? [], at: cur?.at ?? null, error: ok ? '' : '没刷出来（热榜抓不到或模型没回）' });
+					} catch (error) {
+						return send(200, { ok: false, error: String(error instanceof Error ? error.message : error).slice(0, 120) });
+					}
 				}
 
 				// ── 契约 6：主动投递白名单（严格校验，审查 #01）──

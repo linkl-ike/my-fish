@@ -247,7 +247,7 @@ window.__ModuleLoader__.load({
 
       const load = React.useCallback(async () => {
         setBusy(true);
-        const [h1, c1, v1, m1, l1, p1, st1, sl1, dg1, bk1, up1, rt1, ac1, wk1, ob1, wv1, stg1, ca1, bh1, em1] = await Promise.all([
+        const [h1, c1, v1, m1, l1, p1, st1, sl1, dg1, bk1, up1, rt1, ac1, wk1, ob1, wv1, stg1, ca1, bh1, em1, tr1] = await Promise.all([
           getJson(`${API}/state`),
           getJson(`${FISH}/channels/state`),
           getJson(`${FISH}/voice/state`),
@@ -268,6 +268,7 @@ window.__ModuleLoader__.load({
           getJson(`${FISH}/chat-archive/state`),
           getJson(`${FISH}/behavior/state`),
           getJson(`${FISH}/emotion/state`),
+          getJson(`${FISH}/trends/state`),
         ]);
         if (h1 && h1.ok) setHost(h1); else setError((h1 && h1.error) || "读取融合状态失败");
         if (c1 && c1.ok !== false) setChannels(c1);
@@ -290,6 +291,7 @@ window.__ModuleLoader__.load({
         if (ca1 && ca1.ok !== false) setChatArchS(ca1);
         if (bh1 && bh1.ok !== false) setBehaviorS(bh1);
         if (em1 && em1.ok !== false) setEmotionS(em1);
+        if (tr1 && tr1.ok === true) setTrendsS(tr1);
         const [dg2, so2] = await Promise.all([
           getJson(`${FISH}/diagnose`),
           getJson(`${FISH}/inspector/self-outdated?limit=50`),
@@ -455,6 +457,8 @@ window.__ModuleLoader__.load({
       const [memAudit, setMemAudit] = React.useState(null);
       const [changelogOpen, setChangelogOpen] = React.useState(false);
       const [selfTest, setSelfTest] = React.useState(null);
+      const [trendsS, setTrendsS] = React.useState(null);
+      const [trendsBusy, setTrendsBusy] = React.useState(false);
 
       const saveChannel = async (kind, body, msg) => {
         setBusy(true);
@@ -880,6 +884,19 @@ window.__ModuleLoader__.load({
 
       // B站 / 抖音 行为
       const BehaviorTab = () => {
+        const saveTrends = async (patch) => {
+          const r = await postJson(`${FISH}/trends/config`, patch);
+          notify(r && r.ok ? "已保存" : "保存失败");
+          void load();
+        };
+        const refreshTrends = async () => {
+          setTrendsBusy(true);
+          try {
+            const r = await postJson(`${FISH}/trends/refresh`, {});
+            notify(r && r.ok ? `已刷新：${(r.items || []).length} 条` : `刷新失败：${(r && r.error) || "看看网络"}`);
+            void load();
+          } finally { setTrendsBusy(false); }
+        };
         const biliBrowse = bili.browse || {};
         const dyBrowse = douyin.browse || {};
         const biliPost = bili.post || {};
@@ -929,6 +946,18 @@ window.__ModuleLoader__.load({
               (douyin.recent || []).slice(0, 6).map((r, i) => h("div", { key: `d${i}`, style: { padding: "3px 0", borderTop: "1px solid rgba(128,128,128,0.1)", fontSize: 12 } },
                 h("div", null, `[抖音] ${r.title || ""}${r.author ? ` · ${r.author}` : ""}${r.liked ? " ❤" : ""}${r.skipped ? "（跳过）" : ""}`),
                 r.impression ? h("div", { style: { opacity: 0.65 } }, String(r.impression).slice(0, 90)) : null)))),
+        h(Card, { title: "最近网上在聊（热梗库）" },
+          h("div", { style: styles.hint }, "定时抓 B站 / 微博 / 抖音热榜 + 她刷到的视频，用模型提炼成能聊的梗 / 话题，每轮进她上下文（聊天和主动消息都带）。"),
+          h(Row, { label: "启用" }, h(Switch, { checked: trendsS?.enabled !== false, onChange: (v) => saveTrends({ enabled: v }) })),
+          h(Row, { label: "刷新间隔" }, h(Select, { value: String(trendsS?.refreshHours ?? 6), options: [["2", "2 小时"], ["4", "4 小时"], ["6", "6 小时"], ["12", "12 小时"], ["24", "24 小时"]], onChange: (v) => saveTrends({ refreshHours: Number(v) }) })),
+          h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" } },
+            h("span", { style: styles.hint }, trendsS?.at ? `上次刷新：${fmtTime(trendsS.at)}` : "还没刷新过"),
+            h("button", { type: "button", style: styles.btn(true), disabled: trendsBusy, onClick: () => refreshTrends() }, trendsBusy ? "刷新中…" : "立即刷新")),
+          (trendsS?.items ?? []).length === 0
+            ? h("div", { style: styles.hint }, "还没有热梗——点「立即刷新」试试（联网，几秒钟）")
+            : h("div", { style: { marginTop: 6 } }, (trendsS.items || []).map((it, i) => h("div", { key: i, style: { padding: "5px 0", borderTop: "1px solid rgba(0,0,0,0.05)", fontSize: 12.5, lineHeight: 1.5 } }, h("b", { style: { fontWeight: 600 } }, it.name), it.explain ? h("span", { style: { color: "#6E6E73" } }, ` — ${it.explain}`) : null))),
+          (trendsS?.browsed ?? []).length > 0 ? h("div", { style: styles.hint }, `她最近刷到的：${trendsS.browsed.slice(-5).map((b) => b.title).join(" / ")}`) : null,
+        ),
           h(Card, { title: "她主动来找你（主动开口）" },
             h(Row, { label: "启用" }, h(Switch, { checked: proactive.enabled !== false, onChange: (v) => postJson(`${FISH}/life/proactive-config`, { enabled: v }).then(() => load()) })),
             h(Row, { label: "每天最多" }, h(Num, { value: proactive.dailyMaxCount ?? 20, min: 0, max: 50, onChange: (v) => postJson(`${FISH}/life/proactive-config`, { dailyMaxCount: v }).then(() => load()) })),
