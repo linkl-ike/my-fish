@@ -61,6 +61,10 @@ export class Trends {
       maxItems: Math.min(20, Math.max(5, Math.floor(Number(c.maxItems ?? 10) || 10))),
       // 每轮注入多少条（上下文预算；默认 5 条约 260 字）
       contextItems: Math.min(8, Math.max(1, Math.floor(Number(c.contextItems ?? 5) || 5))),
+      // 热梗保留天数：超过就遗忘（默认 7 天；每次刷新 / 读取时过滤）
+      keepDays: Math.min(30, Math.max(1, Math.floor(Number(c.keepDays ?? 7) || 7))),
+      // 热梗库最多存多少条（默认 100；超过按最后出现时间淘汰最旧的）
+      maxStored: Math.min(300, Math.max(20, Math.floor(Number(c.maxStored ?? 100) || 100))),
     };
   }
 
@@ -97,7 +101,22 @@ export class Trends {
   get() {
     try {
       const v = getKv(this.db, KEY, null);
-      return v && Array.isArray(v.items) && v.items.length > 0 ? v : null;
+      if (!v || !Array.isArray(v.items) || v.items.length === 0) return null;
+      const cfg = this.cfg();
+      const now = Date.now();
+      const keepMs = cfg.keepDays * 86_400_000;
+      // 兼容旧数据（没有 at/lastAt）：按上次刷新时间当「最后出现」。
+      const items = v.items
+        .map((x) => ({
+          ...x,
+          at: Number(x?.at ?? v.at ?? now) || now,
+          lastAt: Number(x?.lastAt ?? x?.at ?? v.at ?? now) || now,
+        }))
+        .filter((x) => now - x.lastAt <= keepMs)
+        .sort((a, b) => b.lastAt - a.lastAt)
+        .slice(0, cfg.maxStored);
+      if (items.length === 0) return null;
+      return { at: v.at ?? null, items };
     } catch { return null; }
   }
 
@@ -170,15 +189,32 @@ export class Trends {
     if (!m) return false;
     let arr;
     try { arr = JSON.parse(m[0]); } catch { return false; }
-    const items = (Array.isArray(arr) ? arr : [])
+    const cfg = this.cfg();
+    const fresh = (Array.isArray(arr) ? arr : [])
       .map((x) => ({
         name: String(x?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 16),
         explain: String(x?.explain ?? '').replace(/\s+/g, ' ').trim().slice(0, 48),
       }))
       .filter((x) => x.name !== '')
-      .slice(0, this.cfg().maxItems);
-    if (items.length === 0) return false;
-    setKv(this.db, KEY, { at: Date.now(), items });
+      .slice(0, cfg.maxItems);
+    if (fresh.length === 0) return false;
+    // 累积保留：跟旧库按名字合并（老梗再出现只更新「最后出现」时间），
+    // 超过保留天数的遗忘，最多留 maxStored 条（按最近出现排序）。
+    const now = Date.now();
+    const prev = this.get()?.items ?? [];
+    const merged = new Map(prev.map((x) => [String(x.name).trim().toLowerCase(), x]));
+    for (const x of fresh) {
+      const key = x.name.trim().toLowerCase();
+      const old = merged.get(key);
+      if (old) merged.set(key, { ...old, explain: x.explain || old.explain, lastAt: now });
+      else merged.set(key, { name: x.name, explain: x.explain, at: now, lastAt: now });
+    }
+    const keepMs = cfg.keepDays * 86_400_000;
+    const next = [...merged.values()]
+      .filter((x) => now - (x.lastAt ?? x.at ?? now) <= keepMs)
+      .sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
+      .slice(0, cfg.maxStored);
+    setKv(this.db, KEY, { at: now, items: next });
     return true;
   }
 

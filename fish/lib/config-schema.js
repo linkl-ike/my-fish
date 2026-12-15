@@ -174,6 +174,8 @@ export function fishSoulConfigSchema(z) {
 			refreshHours: z.number().default(6),
 			maxItems: z.number().default(10),
 			contextItems: z.number().default(5),
+			keepDays: z.number().default(7),
+			maxStored: z.number().default(100),
 		}).default({}),
 	proactive: z.object({
 			enabled: z.boolean().default(true),

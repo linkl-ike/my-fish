@@ -351,6 +351,8 @@ export function registerRoutes(ctx, deps) {
 						refreshHours: trends?.cfg?.().refreshHours ?? 6,
 						maxItems: trends?.cfg?.().maxItems ?? 10,
 						contextItems: trends?.cfg?.().contextItems ?? 5,
+						keepDays: trends?.cfg?.().keepDays ?? 7,
+						maxStored: trends?.cfg?.().maxStored ?? 100,
 						at: cur?.at ?? null,
 						items: cur?.items ?? [],
 						browsed: getKv(db, 'trends.browsed', []) ?? [],
@@ -373,9 +375,15 @@ export function registerRoutes(ctx, deps) {
 						...(body.contextItems !== undefined
 							? { contextItems: Math.min(8, Math.max(1, Math.floor(Number(body.contextItems) || 5))) }
 							: {}),
+						...(body.keepDays !== undefined
+							? { keepDays: Math.min(30, Math.max(1, Math.floor(Number(body.keepDays) || 7))) }
+							: {}),
+						...(body.maxStored !== undefined
+							? { maxStored: Math.min(300, Math.max(20, Math.floor(Number(body.maxStored) || 100))) }
+							: {}),
 					};
 					saveConfig({ trends: next });
-					return send(200, { ok: true, enabled: next.enabled !== false, refreshHours: next.refreshHours ?? 6, maxItems: next.maxItems ?? 10, contextItems: next.contextItems ?? 5 });
+					return send(200, { ok: true, enabled: next.enabled !== false, refreshHours: next.refreshHours ?? 6, maxItems: next.maxItems ?? 10, contextItems: next.contextItems ?? 5, keepDays: next.keepDays ?? 7, maxStored: next.maxStored ?? 100 });
 				}
 				if (method === 'POST' && path === '/trends/refresh') {
 					if (!sameOrigin(req)) return send(403, { ok: false, error: 'forbidden' });

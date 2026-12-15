@@ -947,7 +947,7 @@ window.__ModuleLoader__.load({
                 h("div", null, `[抖音] ${r.title || ""}${r.author ? ` · ${r.author}` : ""}${r.liked ? " ❤" : ""}${r.skipped ? "（跳过）" : ""}`),
                 r.impression ? h("div", { style: { opacity: 0.65 } }, String(r.impression).slice(0, 90)) : null)))),
         h(Card, { title: "最近网上在聊（热梗库）" },
-          h("div", { style: styles.hint }, "定时抓 B站 / 微博 / 抖音热榜 + 她刷到的视频，用模型提炼成能聊的梗 / 话题，每轮进她上下文（聊天和主动消息都带）。"),
+          h("div", { style: styles.hint }, "定时抓 B站 / 微博 / 抖音热榜 + 她刷到的视频，提炼成能聊的梗 / 话题。旧梗会累积保留，超过「保留天数」自动遗忘（同名再出现只更新最后出现时间）；每轮只注入最近活跃的前几条。"),
           h(Row, { label: "启用" }, h(Switch, { checked: trendsS?.enabled !== false, onChange: (v) => saveTrends({ enabled: v }) })),
           h(Row, { label: "刷新间隔" }, h(Select, { value: String(trendsS?.refreshHours ?? 6), options: [["2", "2 小时"], ["4", "4 小时"], ["6", "6 小时"], ["12", "12 小时"], ["24", "24 小时"]], onChange: (v) => saveTrends({ refreshHours: Number(v) }) })),
           h(Row, { label: "每次提炼" }, h(Select, { value: String(trendsS?.maxItems ?? 10), options: [["6", "6 条"], ["8", "8 条"], ["10", "10 条"], ["12", "12 条"], ["15", "15 条"]], onChange: (v) => saveTrends({ maxItems: Number(v) }) })),
@@ -957,7 +957,7 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", style: styles.btn(true), disabled: trendsBusy, onClick: () => refreshTrends() }, trendsBusy ? "刷新中…" : "立即刷新")),
           (trendsS?.items ?? []).length === 0
             ? h("div", { style: styles.hint }, "还没有热梗——点「立即刷新」试试（联网，几秒钟）")
-            : h("div", { style: { marginTop: 6 } }, (trendsS.items || []).map((it, i) => h("div", { key: i, style: { padding: "5px 0", borderTop: "1px solid rgba(0,0,0,0.05)", fontSize: 12.5, lineHeight: 1.5 } }, h("b", { style: { fontWeight: 600 } }, it.name), it.explain ? h("span", { style: { color: "#6E6E73" } }, ` — ${it.explain}`) : null))),
+            : h("div", { style: { marginTop: 6 } }, (trendsS.items || []).map((it, i) => h("div", { key: i, style: { padding: "5px 0", borderTop: "1px solid rgba(0,0,0,0.05)", fontSize: 12.5, lineHeight: 1.5 } }, h("b", { style: { fontWeight: 600 } }, it.name), it.explain ? h("span", { style: { color: "#6E6E73" } }, ` — ${it.explain}`) : null, it.lastAt ? h("span", { style: { color: "#AEAEB2", fontSize: 11, marginLeft: 6 } }, fmtTime(it.lastAt)) : null))),
           (trendsS?.browsed ?? []).length > 0 ? h("div", { style: styles.hint }, `她最近刷到的：${trendsS.browsed.slice(-5).map((b) => b.title).join(" / ")}`) : null,
         ),
           h(Card, { title: "她主动来找你（主动开口）" },
