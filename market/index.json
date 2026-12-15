@@ -98,7 +98,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/linkl-ike/my-fish",
-            "commit": "PENDING"
+            "commit": "bf2f2c242be4b150bd02248507cfd72864797811"
           },
           "engines": {
             "dsh": ">=0.2.1"
