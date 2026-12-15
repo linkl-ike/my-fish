@@ -12,7 +12,7 @@ import { findVideoRefs } from './browse.js';
 import { findDouyinRefs } from './douyin-browse.js';
 import { prepareImage } from './imageconv.js';
 import { sanitizeName } from './channels/onebot.js';
-import { mediaTypeOf, isInside, fetchImageBytes, splitChannelId, service } from './gateway-util.js';
+import { mediaTypeOf, isInside, fetchImageBytes, splitChannelId, service, platformOf } from './gateway-util.js';
 
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp']);
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -103,6 +103,41 @@ export const mediaMethods = {
 	 *   · 白名单也是按身份，不再按昵称；
 	 *   · 旧的「昵称 → QQ 号」对应表（`douyin.links`）**不再生效**，只原样保留。
 	 */
+	/** 抖音私信发送链路是否可用：通道在、浏览器进程活着、且没被暂停。 */
+	douyinSendReady() {
+		try {
+			if (this.douyin === null || this.douyin === undefined) return false;
+			const b = this.douyinBrowser;
+			if (b === null || b === undefined) return false;
+			if (b.paused === true || b.running !== true) return false;
+			return true;
+		} catch { return false; }
+	},
+
+	/**
+	 * 抖音这一轮是不是主人发的。
+	 * 自动改发 QQ 只放行主人（白名单/陌生人不跨平台，避免抖音内容流到 QQ）。
+	 */
+	isMasterDouyinTurn(st) {
+		try {
+			const cfg = this.douyinConfig();
+			const masterUid = String(cfg.masterUid ?? '').trim();
+			const speakers = Array.isArray(st?.speakers) ? st.speakers : [];
+			if (masterUid !== '' && speakers.some((s) => String(s?.userId ?? '') === masterUid)) return true;
+			const masterName = String(cfg.masterName ?? '').trim();
+			return masterName !== '' && String(st?.channelId ?? '') === `douyin:${masterName}`;
+		} catch { return false; }
+	},
+
+	/** 抖音发不出去时能不能自动改发 QQ：只限「主人 + 会话主通道是 QQ」这一种情况。 */
+	canFallbackDouyinToQq(st, bound) {
+		try {
+			if (platformOf(st?.channelId) !== 'douyin') return false;
+			if (platformOf(bound?.channel_id) !== 'qq') return false;
+			return this.isMasterDouyinTurn(st);
+		} catch { return false; }
+	},
+
 	async onDouyinMessage(m) {
 		if (this.stopped || this.douyin === null) return { review: '抖音通道没开' };
 		// 旧收件记录也可能包含自己的回声；恢复/重放不能再交给模型。

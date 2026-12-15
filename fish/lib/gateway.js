@@ -633,7 +633,14 @@ export class ChatGateway {
 
 	/** 这一轮的回复该发到哪个通道（提示词里的回复规则也按它给，见 index.js）。 */
 	replyChannelFor(agent, channelId) {
-		if (this.replyTarget() !== 'qq') return channelId;
+		if (this.replyTarget() !== 'qq') {
+			// 抖音发不出去（浏览器被关/断连）→ 主人消息的回复规则里也告诉模型「回 QQ」
+			if (platformOf(channelId) === 'douyin' && !this.douyinSendReady()) {
+				const owner = this.ownerChannelOf(agent);
+				if (owner !== '' && platformOf(owner) === 'qq') return owner;
+			}
+			return channelId;
+		}
 		return this.ownerChannelOf(agent) || channelId;
 	}
 
@@ -1498,6 +1505,8 @@ export class ChatGateway {
 		// #78：回复发到「这一轮从哪个通道进来的」，不再只认会话绑定的那个通道。
 		// 共享会话之后一个会话可能对应多个通道（QQ 私聊 + B站 私信），row.channel_id 只代表绑定的那一个。
 		this.turnState(agent.id).channelId = channelId;
+		// 本轮真实说话人（自动改发 QQ 只认主人——见 canFallbackDouyinToQq）
+		this.turnState(agent.id).speakers = speakers.map((s) => ({ userId: s.userId, nickname: s.displayName ?? '' }));
 		// 只给单人私聊的回复登记本轮真实说话人；群聊或身份未知不推断归属。
 		this.turnState(agent.id).journalOwnerId = chat.chatType === 'private' && speakers.length === 1 && speakers[0].person?.canonical_id
 			? `user:${speakers[0].person.canonical_id}` : null;
@@ -1834,6 +1843,34 @@ export class ChatGateway {
 		store.set(row.channel_id, hist);
 	}
 
+	/** 抖音发不出去时，用 QQ 通道把同一段回复发出去（文本分段 + 图片跟最后一条）；QQ 也断着就排进 outbox。 */
+	async sendQqFallback(channelId, text, images = []) {
+		const parts = String(text ?? '').split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
+		try {
+			if (this.channel !== null && this.channel !== undefined) {
+				for (const [i, p] of parts.entries()) {
+					const segs = [{ type: 'text', data: { text: p } }];
+					if (i === parts.length - 1 && images.length > 0) segs.push(...images);
+					const id = await this.channel.send(channelId, segs);
+					this.rememberOwn(id, p);
+				}
+				if (parts.length === 0 && images.length > 0) await this.channel.send(channelId, images);
+				return true;
+			}
+			if (this.outbox && parts.length > 0) {
+				for (const p of parts) this.outbox.enqueue({ channelId, title: '', segs: [{ type: 'text', data: { text: p } }], text: p, convId: '' });
+				return true;
+			}
+			return false;
+		} catch (error) {
+			if (this.outbox && parts.length > 0) {
+				for (const p of parts) this.outbox.enqueue({ channelId, title: '', segs: [{ type: 'text', data: { text: p } }], text: p, error: String(error instanceof Error ? error.message : error), convId: '' });
+				return true;
+			}
+			return false;
+		}
+	}
+
 	/** 把一轮的最终回复发回 QQ：按空行拆成几条连发，图片跟在最后。 */
 	async sendReply(sessionId, st) {
 		const bound = this.bound.get(sessionId);
@@ -1847,11 +1884,17 @@ export class ChatGateway {
 		// 没登记的路径（老会话、重启后重建）行为跟以前一模一样。
 		// 设置页选了「一律回 QQ」就反过来：始终用会话绑定的那个（共享会话里就是 QQ）。
 		const row = this.replyTarget() === 'qq' ? bound : st?.channelId ? { ...bound, channel_id: st.channelId } : bound;
+		// 抖音发不出去（浏览器被关 / 断连）时，主人的消息自动改发 QQ 私聊——她不是「不回」，是回不来。
+		const fallbackQq = platformOf(row.channel_id) === 'douyin' && !this.douyinSendReady() && this.canFallbackDouyinToQq(st, bound);
+		if (fallbackQq) {
+			row.channel_id = bound.channel_id;
+			this.note('fallback', { channelId: st?.channelId ?? row.channel_id, title: row.title, text: '抖音通道不可用，已自动改发 QQ', reason: '抖音浏览器被关或断连，回复改从 QQ 私聊发' });
+		}
 		// 🔴 只有「这一轮是从抖音来的、但回复要发去别的平台」才拦 —— 那是隔离未验证流程时
 		//    防止抖音内容借 QQ 通道泄露用的闸。**不能无条件拦抖音**：那会让抖音回复
 		//    永远发不出去（`platformOf('douyin:x')` 恒为 'douyin'），等于「解除了读、没解除写」。
 		//    判据看的是**目标通道** row.channel_id，不是来源 st.channelId。
-		if (platformOf(st?.channelId) === 'douyin' && platformOf(row.channel_id) !== 'douyin') return false;
+		if (platformOf(st?.channelId) === 'douyin' && platformOf(row.channel_id) !== 'douyin' && !fallbackQq) return false;
 		const interject = this.interjectTurns.delete(sessionId);
 		const profile = this.turnMood?.get(sessionId) ?? this.moodOf(null);
 		this.turnMood?.delete(sessionId);
@@ -1926,6 +1969,15 @@ export class ChatGateway {
 			const reason = !ok ? (detail || '发送失败') : (delivered ? '' : '发出去了但回读没看到，可能被风控吞了');
 			this.note(kind, { channelId: row.channel_id, title: row.title, text: dmText || '[图片]', reason, memories, ...recallNote });
 			if (ok && dmText) this.soul.journalOut?.(row.channel_id, dmText, { ownerId: st.journalOwnerId ?? null });
+			// 浏览器在但发送被拒/被风控吞：同样兜底改发 QQ（只限主人，白名单/陌生人不跨平台）
+			if (!ok && platform === 'douyin' && this.canFallbackDouyinToQq(st, bound)) {
+				const qqTarget = platformOf(bound?.channel_id) === 'qq' ? bound.channel_id : '';
+				if (qqTarget !== '' && await this.sendQqFallback(qqTarget, dmText, images)) {
+					this.note('sent', { channelId: qqTarget, title: row.title, text: dmText || '[图片]', reason: `抖音发送失败（${detail || '发送失败'}），已自动改发 QQ` });
+					if (dmText) this.soul.journalOut?.(qqTarget, dmText, { ownerId: st.journalOwnerId ?? null });
+					return true;
+				}
+			}
 			return ok;
 		}
 		const workspacePath = row.workspace_path;
