@@ -689,11 +689,29 @@ export class ChatGateway {
 		return service(this.ctx, 'workspaceRegistry');
 	}
 
+	/**
+	 * 取一个 workspace 的目录路径。
+	 * DSH 0.4.0 起 Workspace 不再有 path（目录改由 defaultEnvironmentId → environments.mainDirectory 提供）；
+	 * 0.3.x 及以前是 w.path。两版都兼容。
+	 */
+	workspaceDir(reg, w, fallback = '') {
+		try {
+			if (typeof w?.path === 'string' && w.path !== '') return w.path;
+		} catch { /* 新版没有 path；忽略 */ }
+		try {
+			if (w?.defaultEnvironmentId !== undefined && typeof reg?.environments?.mainDirectory === 'function') {
+				const p = reg.environments.mainDirectory(w.defaultEnvironmentId);
+				if (typeof p === 'string' && p !== '') return p;
+			}
+		} catch { /* 取不到就退回 fallback */ }
+		return fallback;
+	}
+
 	listWorkspaces() {
 		try {
 			const reg = this.registry();
 			const rows = typeof reg?.list === 'function' ? reg.list() : [];
-			return (rows ?? []).map((w) => ({ path: w.path, title: w.title ?? '', sessionCount: w.sessionIds?.length ?? 0 }));
+			return (rows ?? []).map((w) => ({ path: this.workspaceDir(reg, w), title: w.title ?? '', sessionCount: w.sessionIds?.length ?? 0 }));
 		} catch {
 			return [];
 		}
@@ -705,7 +723,9 @@ export class ChatGateway {
 		const reg = this.registry();
 		if (reg === null || typeof reg.create !== 'function') return { path, attachSession: async () => {} };
 		const title = resolve(path) === resolve(dedicatedWorkspacePath()) ? '鱼' : undefined;
-		return await reg.create(path, title);
+		const ws = await reg.create(path, title);
+		// DSH 0.4.0 的 Workspace 没有 path：统一从 environments 取目录后再返回（旧版 ws.path 照用）
+		return { path: this.workspaceDir(reg, ws, path), attachSession: (sessionId) => ws.attachSession(sessionId) };
 	}
 
 	/** 工作区 _stickers/ 下的表情包文件名（给模型看的清单）。 */
