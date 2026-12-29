@@ -182,13 +182,22 @@ export class Trends {
       '请提炼出 ' + this.cfg().maxItems + ' 个「最近网上大家在聊、能拿来闲聊的梗 / 热门话题」（跳过严肃新闻、时政、灾难、广告；带 [她刷到的] 的是她自己刷过的视频，优先看看里面有没有能聊的梗 / 话题）。' +
       '每个给：name（梗 / 话题名，≤14 字）+ explain（一句人话解释，≤40 字，像跟朋友说话）。' +
       '只输出 JSON 数组：[{"name":"...","explain":"..."}]，不要其它文字。',
-      { maxTokens: 360, feature: 'trends' },
+      { maxTokens: 1200, feature: 'trends' },
     );
-    if (raw === null || raw === undefined) return false;
-    const m = String(raw).match(/\[[\s\S]*\]/);
-    if (!m) return false;
-    let arr;
-    try { arr = JSON.parse(m[0]); } catch { return false; }
+    if (raw === null || raw === undefined) {
+      this.log('warn', '[fish-soul] 热梗提炼：模型没回内容（可能额度不够或调用失败）——这次跳过，下次再试');
+      return false;
+    }
+    const text = String(raw).trim();
+    // 模型有时会在 JSON 外面包一层解释或 json 围栏：优先取方括号里的数组，取不到再直接试整段。
+    let arr = null;
+    const m = text.match(/\[[\s\S]*\]/);
+    if (m !== null) { try { arr = JSON.parse(m[0]); } catch { arr = null; } }
+    if (arr === null) { try { arr = JSON.parse(text); } catch { arr = null; } }
+    if (!Array.isArray(arr)) {
+      this.log('warn', '[fish-soul] 热梗提炼：结果不是 JSON 数组（' + text.length + ' 字，开头：' + text.slice(0, 80).replace(/\s+/g, ' ') + '）——这次跳过，下次再试');
+      return false;
+    }
     const cfg = this.cfg();
     const fresh = (Array.isArray(arr) ? arr : [])
       .map((x) => ({
