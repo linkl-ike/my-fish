@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.7.1",
+    "date": "2026-12-29",
+    "items": [
+      "适配 DSH 0.4.0-rc.1：修复工作区路径——0.4.0 起 Workspace 不再暴露 path（改为 defaultEnvironmentId → environments.mainDirectory），工作区列表 / 选择 / 新建会话的 workspace_path 之前会拿到空路径；现在新旧两版都能取到正确目录。",
+      "修复热梗库刷新（12-24 起没更新）：推理模型下提炼额度 360 太小、返回的 JSON 常带解释/围栏——额度提到 1200、容错解析、失败原因写日志；「按功能选模型」新增「热梗库提炼」，可单独挑模型。",
+      "其余 0.4.0 接口核查通过：agents.create/resume、systemPrompt.section/context、session/event、agent/inbox/inserted、tools、webServer、slots、attachments、agentPresets、agentDefaultModel、sessionTitle；实测聊天、主动消息、抖音分享、记忆工具、Dream、日记、日程正常。"
+    ]
+  },
+  {
     "version": "1.7.0",
     "date": "2026-12-15",
     "items": [
