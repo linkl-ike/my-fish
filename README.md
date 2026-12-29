@@ -10,7 +10,7 @@
 
 完整清单见 **[PREREQUISITES.md](PREREQUISITES.md)**，速记：
 
-- 必需：**DeepSeek Harness 桌面版 ≥ 0.2.1**（自带 Node 24，无需另装）、DSH 里已配置可用的聊天模型；
+- 必需：**DeepSeek Harness 桌面版 ≥ 0.2.1**（0.4.0 已适配）（自带 Node 24，无需另装）、DSH 里已配置可用的聊天模型；
 - **QQ**：需要 **SnowLuma**（OneBot 11 网关）+ QQ 号（面板「通道 → 登录 / 连接」可一键打开 SnowLuma 控制台扫码）；
 - **B站**：无需额外软件，面板内扫码登录；
 - **抖音**：需要 Edge / Chrome，面板一键打开专用登录窗口；
@@ -41,10 +41,10 @@ powershell -ExecutionPolicy Bypass -File tools/check-env.ps1
 dsh plugin --profile <你的 profile> add git+https://github.com/linkl-ike/my-fish.git#<commit>
 ```
 
-也可以下载 Release 里的 `my-fish-1.7.0.tgz`；每个 Release 还附带 `my-fish-<版本>-env-and-guide.zip`（环境清单 + 安装指南 + 一键自检脚本），Release 说明里直接写了环境要求和安装步骤：
+也可以下载 Release 里的 `my-fish-1.7.1.tgz`；每个 Release 还附带 `my-fish-<版本>-env-and-guide.zip`（环境清单 + 安装指南 + 一键自检脚本），Release 说明里直接写了环境要求和安装步骤：
 
 ```sh
-dsh plugin --profile <你的 profile> add https://github.com/linkl-ike/my-fish/releases/download/v1.7.0/my-fish-1.7.0.tgz
+dsh plugin --profile <你的 profile> add https://github.com/linkl-ike/my-fish/releases/download/v1.7.1/my-fish-1.7.1.tgz
 ```
 
 ### 服务 / 归档 → 更新日志
@@ -106,8 +106,8 @@ INSTALL.md / PUBLISH-GITHUB.md / LICENSE / THIRD-PARTY-NOTICES.md
 
 ## 版本
 
-- 插件：**1.7.0**
-- 内嵌引擎：fish-core 0.18.5-local.39
+- 插件：**1.7.1**
+- 内嵌引擎：fish-core 0.18.5-local.40
 
 ## 发布到插件市场
 
