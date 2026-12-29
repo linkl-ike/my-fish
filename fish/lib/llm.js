@@ -21,6 +21,7 @@ export const FEATURES = [
 	['slang', '学群里的说法'],
 	['diary', '写日记'],
 	['mood', '每轮判断心情'],
+	['trends', '热梗库提炼'],
 	['other', '其他']
 ];
 const FEATURE_IDS = new Set(FEATURES.map(([id]) => id));
